@@ -678,11 +678,13 @@ export default function ReplayChart({
     syncTradingOverlays();
     if (!autoPlay) {
       const targetTs = klineData[from]?.timestamp || (klineData[from]?.time * 1000);
+      const endTs = klineData[endIdx]?.timestamp || (klineData[endIdx]?.time * 1000);
       if (targetTs) {
+        const endStr = endTs ? fmtDateLong(endTs / 1000) : '';
         toast.success(
           isEnglish
-            ? `📅 Chart pointed to ${fmtDateLong(targetTs / 1000)}. Press Play to start replay up to today.`
-            : `📅 Graphique positionné au ${fmtDateLong(targetTs / 1000)} (historique antérieur conservé). Cliquez sur Play pour lancer jusqu'à aujourd'hui.`
+            ? `📅 Period set: ${fmtDateLong(targetTs / 1000)}${endStr ? ` → ${endStr}` : ''}. Press Play to start replay.`
+            : `📅 Période prête : ${fmtDateLong(targetTs / 1000)}${endStr ? ` → ${endStr}` : ''} (historique antérieur conservé). Cliquez sur Play pour lancer.`
         );
       }
     }
