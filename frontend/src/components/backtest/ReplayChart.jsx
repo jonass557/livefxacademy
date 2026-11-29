@@ -10,7 +10,7 @@ import {
   useChartStyles, ChartStyleButton, ChartStyleSettingsModal,
   useChartOverlayManager, SelectedOverlayBar, CandleCountdownBadge,
   ChartErrorBoundary, Dropdown, usePriceAlerts, ChartAlertsMenu,
-  CreatePriceAlertDialog, ChartContextMenu, setChartLatestPrice,
+  CreatePriceAlertDialog, ChartContextMenu, setChartLatestPrice, setChartCandlesData,
   formatAlertNotificationMessage,
 } from './chartShared';
 import { useLanguageStore } from '../../store/languageStore';
@@ -47,7 +47,7 @@ const fmt$ = (n) => `${n >= 0 ? '+' : ''}${Number(n).toFixed(2)} $`;
 export default function ReplayChart({
   candles, symbolName, timeframe, periodBounds,
   pip = 0.0001, lot = 0.1, initialBalance = 10000,
-  loading = false, replaySignal = 0, error = null, onRetry = null,
+  loading = false, replaySignal = 0, jumpToStartSignal = 0, error = null, onRetry = null,
 }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
@@ -61,6 +61,7 @@ export default function ReplayChart({
   const pendingOrdersRef = useRef([]);     // Array<{ id, type, price, lot, sl, tp, createdAtTime }>
   const balanceRef = useRef(initialBalance);
   const indicatorPanesRef = useRef({});
+  const lastJumpSignalRef = useRef(0);
 
   const [mode, setMode] = useState('full');       // 'full' | 'replay'
   const [playing, setPlaying] = useState(false);
@@ -127,15 +128,17 @@ export default function ReplayChart({
   );
   const priceDigits = useMemo(() => detectPriceDigits(candles), [candles]);
 
-  // Synchronisation du dernier prix initial pour les tracés et positions Long/Short
+  // Synchronisation du dernier prix et des bougies visibles pour les tracés et positions Long/Short
   useEffect(() => {
     if (klineData && klineData.length > 0) {
-      const last = klineData[klineData.length - 1];
+      const visibleSlice = klineData.slice(0, Math.min(index + 1, klineData.length));
+      setChartCandlesData(symbolName || 'REPLAY', visibleSlice);
+      const last = visibleSlice[visibleSlice.length - 1] || klineData[klineData.length - 1];
       if (last?.close) {
         setChartLatestPrice(symbolName || 'REPLAY', last.close);
       }
     }
-  }, [klineData, symbolName]);
+  }, [klineData, index, symbolName]);
 
   // Synchronisation lot initial prop
   useEffect(() => {
@@ -389,6 +392,8 @@ export default function ReplayChart({
     try {
       const chart = chartRef.current;
       if (chart && candle.close > 0) {
+        const visibleSlice = klineData.slice(0, Math.min(indexRef.current + 1, klineData.length));
+        setChartCandlesData(symbolName || 'REPLAY', visibleSlice);
         setChartLatestPrice(symbolName || 'REPLAY', candle.close);
         const longOverlays = chart.getOverlayList?.({ name: 'positionLong' }) || [];
         const shortOverlays = chart.getOverlayList?.({ name: 'positionShort' }) || [];
@@ -654,12 +659,10 @@ export default function ReplayChart({
     toast.info('Affichage complet restauré');
   };
 
-  // Entrer en replay classique depuis la date de début
-  const enterReplay = () => {
+  // Pointer le graphique à la date de départ choisie (Année/Mois/Jour) tout en gardant tout l'historique antérieur
+  const jumpToStartDate = useCallback((autoPlay = false) => {
     const chart = chartRef.current;
     if (!chart || !klineData.length) return;
-    // S'assurer qu'au moins 30 bougies d'historique (ou la taille max disponible) restent visibles
-    // pour éviter la division par zéro du canvas et la page vide
     const minSafeBars = Math.min(30, klineData.length - 1);
     const from = Math.max(startIdx, minSafeBars);
     chart.applyNewData(klineData.slice(0, from + 1));
@@ -671,7 +674,23 @@ export default function ReplayChart({
     setCutIndex(from);
     cutIndexRef.current = from;
     setMode('replay');
-    setPlaying(true);
+    setPlaying(autoPlay);
+    syncTradingOverlays();
+    if (!autoPlay) {
+      const targetTs = klineData[from]?.timestamp || (klineData[from]?.time * 1000);
+      if (targetTs) {
+        toast.success(
+          isEnglish
+            ? `📅 Chart pointed to ${fmtDateLong(targetTs / 1000)}. Press Play to start replay up to today.`
+            : `📅 Graphique positionné au ${fmtDateLong(targetTs / 1000)} (historique antérieur conservé). Cliquez sur Play pour lancer jusqu'à aujourd'hui.`
+        );
+      }
+    }
+  }, [drawPeriodBounds, isEnglish, klineData, startIdx, syncTradingOverlays]);
+
+  // Entrer en replay classique depuis la date de début
+  const enterReplay = () => {
+    jumpToStartDate(true);
   };
 
   // Déclencheur Replay externe
@@ -679,6 +698,14 @@ export default function ReplayChart({
     if (replaySignal > 0 && klineData.length) enterReplay();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replaySignal]);
+
+  // Dès que l'utilisateur valide une date (Année, Mois, Jour) dans le sélecteur Date, pointer immédiatement le graphique à cette date
+  useEffect(() => {
+    if (jumpToStartSignal > 0 && klineData.length && jumpToStartSignal !== lastJumpSignalRef.current) {
+      lastJumpSignalRef.current = jumpToStartSignal;
+      jumpToStartDate(false);
+    }
+  }, [jumpToStartSignal, klineData, jumpToStartDate]);
 
   // Boucle de lecture Replay (avancer / reculer selon vitesse choisie)
   useEffect(() => {

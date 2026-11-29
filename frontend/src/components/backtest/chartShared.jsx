@@ -22,8 +22,38 @@ import {
   Trash2, Clock, Route, Bell, BellRing, Volume2, Plus, Mail,
 } from 'lucide-react';
 
-// ---- Store réactif du dernier prix pour l'évolution dynamique des trades (Positions Long/Short TradingView) ----
+// ---- Store réactif du dernier prix et des bougies pour l'évolution dynamique des trades (Positions Long/Short TradingView) ----
 const latestPriceMap = new Map();
+const chartCandlesMap = new Map();
+let activeSelectedOverlayId = null;
+
+export const setActiveSelectedOverlayId = (id) => {
+  activeSelectedOverlayId = id || null;
+};
+
+export const isOverlayCurrentlySelected = (overlay) => {
+  if (!overlay) return false;
+  if (overlay.id && activeSelectedOverlayId && overlay.id === activeSelectedOverlayId) return true;
+  if (overlay.extendData?.isSelected) return true;
+  return false;
+};
+
+export const setChartCandlesData = (symbol, candles) => {
+  if (!Array.isArray(candles)) return;
+  if (symbol) {
+    const key = String(symbol).toUpperCase().replace(/[\/\s_-]/g, '');
+    chartCandlesMap.set(key, candles);
+  }
+  chartCandlesMap.set('__LAST__', candles);
+};
+
+export const getChartCandlesData = (symbol) => {
+  if (symbol) {
+    const key = String(symbol).toUpperCase().replace(/[\/\s_-]/g, '');
+    if (chartCandlesMap.has(key)) return chartCandlesMap.get(key);
+  }
+  return chartCandlesMap.get('__LAST__') ?? [];
+};
 
 export const setChartLatestPrice = (symbol, price) => {
   const p = Number(price);
@@ -575,7 +605,7 @@ export function ensureCustomOverlaysAndIndicators() {
   registerOverlay({
     name: 'segment',
     totalStep: 3,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
       if (!coordinates || coordinates.length < 2) return [];
       const [p1, p2] = coordinates;
@@ -583,6 +613,7 @@ export function ensureCustomOverlaysAndIndicators() {
       const lineSize = overlay?.styles?.line?.size || 2;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
       const dashedValue = overlay?.styles?.line?.dashedValue;
+      const showHandles = isOverlayCurrentlySelected(overlay);
       return buildLineWithTextFigures({
         p1,
         p2,
@@ -592,7 +623,7 @@ export function ensureCustomOverlaysAndIndicators() {
         dashedValue,
         extendData: overlay.extendData,
         includeTouchHitbox: true,
-        endpointCircles: [p1, p2],
+        endpointCircles: showHandles ? [p1, p2] : [],
       });
     },
   });
@@ -601,7 +632,7 @@ export function ensureCustomOverlaysAndIndicators() {
   registerOverlay({
     name: 'horizontalRayLine',
     totalStep: 3,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
       if (!coordinates || coordinates.length < 1) return [];
       const p1 = coordinates[0];
@@ -609,11 +640,11 @@ export function ensureCustomOverlaysAndIndicators() {
       const goLeft = p2Raw && p2Raw.x < p1.x;
       const endX = goLeft ? 0 : (bounding?.width || 1200);
       const pEnd = { x: endX, y: p1.y };
-      // Si p2 est défini et visible, utiliser p2 pour centrer le texte entre p1 et le bord ou entre p1 et p2
       const lineColor = overlay?.styles?.line?.color || '#3b82f6';
       const lineSize = overlay?.styles?.line?.size || 2;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
       const dashedValue = overlay?.styles?.line?.dashedValue;
+      const showHandles = isOverlayCurrentlySelected(overlay);
       return buildLineWithTextFigures({
         p1,
         p2: pEnd,
@@ -623,7 +654,7 @@ export function ensureCustomOverlaysAndIndicators() {
         dashedValue,
         extendData: overlay.extendData,
         includeTouchHitbox: true,
-        endpointCircles: p2Raw ? [p1, { x: p2Raw.x, y: p1.y }] : [p1],
+        endpointCircles: showHandles ? (p2Raw ? [p1, { x: p2Raw.x, y: p1.y }] : [p1]) : [],
       });
     },
     performEventPressedMove: ({ points, performPoint }) => {
@@ -643,7 +674,7 @@ export function ensureCustomOverlaysAndIndicators() {
   registerOverlay({
     name: 'horizontalStraightLine',
     totalStep: 2,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
       if (!coordinates || coordinates.length < 1) return [];
       const p1 = coordinates[0];
@@ -652,6 +683,7 @@ export function ensureCustomOverlaysAndIndicators() {
       const lineSize = overlay?.styles?.line?.size || 2;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
       const dashedValue = overlay?.styles?.line?.dashedValue;
+      const showHandles = isOverlayCurrentlySelected(overlay);
       return buildLineWithTextFigures({
         p1: { x: 0, y: p1.y },
         p2: { x: w, y: p1.y },
@@ -661,7 +693,7 @@ export function ensureCustomOverlaysAndIndicators() {
         dashedValue,
         extendData: overlay.extendData,
         includeTouchHitbox: true,
-        endpointCircles: [p1],
+        endpointCircles: showHandles ? [p1] : [],
       });
     },
   });
@@ -670,7 +702,7 @@ export function ensureCustomOverlaysAndIndicators() {
   registerOverlay({
     name: 'rayLine',
     totalStep: 3,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
       if (!coordinates || coordinates.length < 2) return [];
       const [p1, p2] = coordinates;
@@ -687,7 +719,7 @@ export function ensureCustomOverlaysAndIndicators() {
       const lineSize = overlay?.styles?.line?.size || 2;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
       const dashedValue = overlay?.styles?.line?.dashedValue;
-      // On place le texte sur le segment principal [p1, p2] et on prolonge la demi-droite jusqu'à pFar
+      const showHandles = isOverlayCurrentlySelected(overlay);
       const figs = buildLineWithTextFigures({
         p1,
         p2,
@@ -697,7 +729,7 @@ export function ensureCustomOverlaysAndIndicators() {
         dashedValue,
         extendData: overlay.extendData,
         includeTouchHitbox: true,
-        endpointCircles: [p1, p2],
+        endpointCircles: showHandles ? [p1, p2] : [],
       });
       figs.unshift({
         type: 'line',
@@ -717,13 +749,14 @@ export function ensureCustomOverlaysAndIndicators() {
   registerOverlay({
     name: 'path',
     totalStep: 30,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
       if (!coordinates || coordinates.length < 1) return [];
       const lineColor = overlay?.styles?.line?.color || '#3b82f6';
       const lineSize = overlay?.styles?.line?.size || 2.5;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
       const dashedValue = overlay?.styles?.line?.dashedValue || (lineStyle === 'dashed' ? [6, 4] : undefined);
+      const showHandles = isOverlayCurrentlySelected(overlay);
 
       const figures = [
         {
@@ -762,14 +795,16 @@ export function ensureCustomOverlaysAndIndicators() {
         }
       }
 
-      coordinates.forEach((pt) => {
-        figures.push({
-          type: 'circle',
-          attrs: { x: pt.x, y: pt.y, r: 5 },
-          styles: { style: 'stroke_fill', color: '#ffffff', borderColor: lineColor, borderSize: 2 },
-          ignoreEvent: true,
+      if (showHandles) {
+        coordinates.forEach((pt) => {
+          figures.push({
+            type: 'circle',
+            attrs: { x: pt.x, y: pt.y, r: 5 },
+            styles: { style: 'stroke_fill', color: '#ffffff', borderColor: lineColor, borderSize: 2 },
+            ignoreEvent: true,
+          });
         });
-      });
+      }
 
       if (coordinates.length >= 2) {
         const p1 = coordinates[coordinates.length - 2];
@@ -883,30 +918,32 @@ export function ensureCustomOverlaysAndIndicators() {
         }
       }
 
-      // 8 points d'étirement visuels : 4 coins + 4 côtés (Haut, Bas, Gauche, Droite)
-      const handlePts = [
-        { x: minX, y: minY }, // Coin Haut-Gauche
-        { x: midX, y: minY }, // Côté Haut
-        { x: maxX, y: minY }, // Coin Haut-Droit
-        { x: maxX, y: midY }, // Côté Droit
-        { x: maxX, y: maxY }, // Coin Bas-Droit
-        { x: midX, y: maxY }, // Côté Bas
-        { x: minX, y: maxY }, // Coin Bas-Gauche
-        { x: minX, y: midY }, // Côté Gauche
-      ];
-      handlePts.forEach((pt) => {
-        figures.push({
-          type: 'circle',
-          attrs: { x: pt.x, y: pt.y, r: 5 },
-          styles: {
-            style: 'stroke_fill',
-            color: '#ffffff',
-            borderColor: strokeColor || '#2563eb',
-            borderSize: 2,
-          },
-          ignoreEvent: true,
+      // 8 points d'étirement visuels : 4 coins + 4 côtés (Haut, Bas, Gauche, Droite) - visibles uniquement quand l'outil est sélectionné
+      if (isOverlayCurrentlySelected(overlay)) {
+        const handlePts = [
+          { x: minX, y: minY }, // Coin Haut-Gauche
+          { x: midX, y: minY }, // Côté Haut
+          { x: maxX, y: minY }, // Coin Haut-Droit
+          { x: maxX, y: midY }, // Côté Droit
+          { x: maxX, y: maxY }, // Coin Bas-Droit
+          { x: midX, y: maxY }, // Côté Bas
+          { x: minX, y: maxY }, // Coin Bas-Gauche
+          { x: minX, y: midY }, // Côté Gauche
+        ];
+        handlePts.forEach((pt) => {
+          figures.push({
+            type: 'circle',
+            attrs: { x: pt.x, y: pt.y, r: 5 },
+            styles: {
+              style: 'stroke_fill',
+              color: '#ffffff',
+              borderColor: strokeColor || '#2563eb',
+              borderSize: 2,
+            },
+            ignoreEvent: true,
+          });
         });
-      });
+      }
 
       return figures;
     },
@@ -1012,20 +1049,22 @@ export function ensureCustomOverlaysAndIndicators() {
         });
       });
 
-      // Poignées d'étirement sur p1 et p2
-      [p1, p2].forEach((pt) => {
-        figures.push({
-          type: 'circle',
-          attrs: { x: pt.x, y: pt.y, r: 5 },
-          styles: {
-            style: 'stroke_fill',
-            color: '#ffffff',
-            borderColor: '#2563eb',
-            borderSize: 2,
-          },
-          ignoreEvent: true,
+      // Poignées d'étirement sur p1 et p2 (visibles uniquement quand l'outil est sélectionné)
+      if (isOverlayCurrentlySelected(overlay)) {
+        [p1, p2].forEach((pt) => {
+          figures.push({
+            type: 'circle',
+            attrs: { x: pt.x, y: pt.y, r: 5 },
+            styles: {
+              style: 'stroke_fill',
+              color: '#ffffff',
+              borderColor: '#2563eb',
+              borderSize: 2,
+            },
+            ignoreEvent: true,
+          });
         });
-      });
+      }
 
       return figures;
     },
@@ -1035,7 +1074,7 @@ export function ensureCustomOverlaysAndIndicators() {
   registerOverlay({
     name: 'text',
     totalStep: 2,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
       if (!coordinates || coordinates.length < 1) return [];
       const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
@@ -1109,6 +1148,7 @@ export function ensureCustomOverlaysAndIndicators() {
       const headLen = Math.max(10, size * 5);
       const w1 = { x: p2.x - headLen * Math.cos(angle - Math.PI / 6), y: p2.y - headLen * Math.sin(angle - Math.PI / 6) };
       const w2 = { x: p2.x - headLen * Math.cos(angle + Math.PI / 6), y: p2.y - headLen * Math.sin(angle + Math.PI / 6) };
+      const showHandles = isOverlayCurrentlySelected(overlay);
       const figs = buildLineWithTextFigures({
         p1,
         p2,
@@ -1118,7 +1158,7 @@ export function ensureCustomOverlaysAndIndicators() {
         dashedValue,
         extendData: overlay.extendData,
         includeTouchHitbox: true,
-        endpointCircles: [p1, p2],
+        endpointCircles: showHandles ? [p1, p2] : [],
       });
       figs.push({ type: 'polygon', attrs: { coordinates: [p2, w1, w2] }, styles: { style: 'fill', color } });
       return figs;
@@ -1129,7 +1169,7 @@ export function ensureCustomOverlaysAndIndicators() {
   registerOverlay({
     name: 'arrowMarker',
     totalStep: 2,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
       if (!coordinates || coordinates.length < 1) return [];
       const p = coordinates[0];
@@ -1175,12 +1215,136 @@ export function ensureCustomOverlaysAndIndicators() {
     },
   });
 
-  // 7b. Position Long (Risk / Reward TradingView — apparition dès le 1er clic + poignées d'étirement sur tous les côtés)
+// Calcul précis façon TradingView de l'évolution du prix dans une zone Position Long ou Short
+// Fonctionne à la fois pendant le Replay (quand le prix entre et évolue dans la zone) ET quand on pose l'outil sur une zone où le prix a déjà évolué !
+function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, slPrice, pEntry, pTp, pSl, left, right, xAxis, yAxis }) {
+  const candles = getChartCandlesData(overlay?.extendData?.symbol);
+  const pt0 = overlay?.points?.[0] || {};
+  const pt1 = overlay?.points?.[1] || {};
+  const pt2 = overlay?.points?.[2] || {};
+
+  let tsList = [pt0.timestamp, pt1.timestamp, pt2.timestamp].filter((t) => t != null && Number.isFinite(Number(t)));
+  let idxList = [pt0.dataIndex, pt1.dataIndex, pt2.dataIndex].filter((i) => i != null && Number.isFinite(Number(i)));
+
+  if (Array.isArray(candles) && candles.length > 0) {
+    let minTs = tsList.length > 0 ? Math.min(...tsList) : null;
+    let maxTs = tsList.length > 0 ? Math.max(...tsList) : null;
+    let minIdx = idxList.length > 0 ? Math.min(...idxList) : null;
+    let maxIdx = idxList.length > 0 ? Math.max(...idxList) : null;
+
+    const slice = [];
+    for (let i = 0; i < candles.length; i++) {
+      const c = candles[i];
+      if (!c) continue;
+      const cTs = c.timestamp || (c.time ? c.time * 1000 : null);
+      let inside = false;
+      if (minTs != null && maxTs != null && cTs != null) {
+        if (cTs >= minTs && cTs <= maxTs) inside = true;
+      } else if (minIdx != null && maxIdx != null) {
+        if (i >= minIdx && i <= maxIdx) inside = true;
+      }
+      if (inside) {
+        slice.push({ candle: c, index: i, timestamp: cTs });
+      }
+    }
+
+    if (slice.length > 0) {
+      // Chercher à partir de quelle bougie le prix est dans ou touche la zone de l'outil
+      const minZonePrice = Math.min(entryPrice, tpPrice, slPrice);
+      const maxZonePrice = Math.max(entryPrice, tpPrice, slPrice);
+      let activeStart = 0;
+      for (let k = 0; k < slice.length; k++) {
+        const c = slice[k].candle;
+        if (c.high >= minZonePrice && c.low <= maxZonePrice) {
+          activeStart = k;
+          break;
+        }
+      }
+
+      const activeSlice = slice.slice(activeStart);
+      if (activeSlice.length > 0) {
+        let hitTp = null;
+        let hitSl = null;
+        let bestFavorable = null;
+        let lastPoint = activeSlice[activeSlice.length - 1];
+
+        for (const item of activeSlice) {
+          const c = item.candle;
+          if (isLong) {
+            if (c.high >= tpPrice) {
+              hitTp = { price: tpPrice, item };
+              break;
+            }
+            if (c.low <= slPrice) {
+              hitSl = { price: slPrice, item };
+              break;
+            }
+            if (!bestFavorable || c.high > bestFavorable.price) {
+              bestFavorable = { price: c.high, item };
+            }
+          } else {
+            if (c.low <= tpPrice) {
+              hitTp = { price: tpPrice, item };
+              break;
+            }
+            if (c.high >= slPrice) {
+              hitSl = { price: slPrice, item };
+              break;
+            }
+            if (!bestFavorable || c.low < bestFavorable.price) {
+              bestFavorable = { price: c.low, item };
+            }
+          }
+        }
+
+        let targetPrice = lastPoint.candle.close;
+        let targetItem = lastPoint;
+
+        if (hitTp) {
+          targetPrice = hitTp.price;
+          targetItem = hitTp.item;
+        } else if (hitSl) {
+          targetPrice = hitSl.price;
+          targetItem = hitSl.item;
+        } else if (bestFavorable) {
+          // Si le prix a évolué dans le sens du trade (ou close final dans la boîte), utiliser la clôture de la dernière bougie de la boîte ou l'extrême atteint dans la zone
+          const lastClose = lastPoint.candle.close;
+          if (isLong) {
+            targetPrice = lastClose !== entryPrice ? lastClose : bestFavorable.price;
+          } else {
+            targetPrice = lastClose !== entryPrice ? lastClose : bestFavorable.price;
+          }
+          targetItem = lastPoint;
+        }
+
+        let targetY = yAxis?.convertToPixel ? yAxis.convertToPixel(targetPrice) : null;
+        let targetX = right;
+        if (xAxis?.convertToPixel && targetItem?.index != null) {
+          const px = xAxis.convertToPixel(targetItem.index);
+          if (typeof px === 'number' && !isNaN(px)) {
+            targetX = Math.max(left + 12, Math.min(right, px));
+          }
+        }
+        return { price: targetPrice, y: targetY, x: targetX };
+      }
+    }
+  }
+
+  // Fallback : dernier prix connu du graphique
+  const rawCurrent = overlay?.extendData?.currentPrice;
+  const fallbackPrice = (rawCurrent != null && Number.isFinite(Number(rawCurrent)))
+    ? Number(rawCurrent)
+    : (getChartLatestPrice(overlay?.extendData?.symbol) ?? getChartLatestPrice() ?? entryPrice);
+  const fallbackY = (fallbackPrice != null && yAxis?.convertToPixel) ? yAxis.convertToPixel(fallbackPrice) : null;
+  return { price: fallbackPrice, y: fallbackY, x: right };
+}
+
+  // 7b. Position Long (Risk / Reward TradingView — évolution du prix avec diagonale pointillée et double teinte zone évoluée / non évoluée)
   registerOverlay({
     name: 'positionLong',
     totalStep: 3,
     needDefaultPointFigure: false,
-    createPointFigures: ({ coordinates, overlay, yAxis }) => {
+    createPointFigures: ({ coordinates, overlay, xAxis, yAxis }) => {
       if (!coordinates || coordinates.length < 1) return [];
       const pEntry = coordinates[0];
       const pTp = coordinates[1] || { x: pEntry.x + 120, y: pEntry.y - 55 };
@@ -1200,30 +1364,38 @@ export function ensureCustomOverlaysAndIndicators() {
       const reward = Math.abs(tpPrice - entryPrice);
       const rr = risk > 0 ? (reward / risk).toFixed(2) : '—';
 
-      const rawCurrent = overlay.extendData?.currentPrice;
-      const currentPrice = (rawCurrent != null && Number.isFinite(Number(rawCurrent)))
-        ? Number(rawCurrent)
-        : (getChartLatestPrice(overlay.extendData?.symbol) ?? getChartLatestPrice() ?? entryPrice);
-
-      let pCurrentY = null;
-      if (currentPrice != null && yAxis?.convertToPixel) {
-        pCurrentY = yAxis.convertToPixel(currentPrice);
-      }
+      const progress = resolvePositionPriceProgress({
+        overlay,
+        isLong: true,
+        entryPrice,
+        tpPrice,
+        slPrice,
+        pEntry,
+        pTp,
+        pSl,
+        left,
+        right,
+        xAxis,
+        yAxis,
+      });
+      const currentPrice = progress.price;
+      const pCurrentY = progress.y;
+      const pCurrentX = progress.x ?? right;
 
       const figures = [];
 
-      // Zone TP globale (vert clair)
+      // 1. Zone TP globale (zone non évoluée = teinte claire)
       figures.push({
         type: 'polygon',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: pTp.y }, { x: left, y: pTp.y }] },
-        styles: { style: 'stroke_fill', color: 'rgba(34, 197, 94, 0.16)', borderColor: '#22c55e', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: 'rgba(8, 153, 129, 0.16)', borderColor: 'rgba(8, 153, 129, 0.65)', borderSize: 1 },
       });
 
-      // Zone SL globale (rouge clair)
+      // 2. Zone SL globale (zone non évoluée = teinte claire)
       figures.push({
         type: 'polygon',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: pSl.y }, { x: left, y: pSl.y }] },
-        styles: { style: 'stroke_fill', color: 'rgba(239, 68, 68, 0.16)', borderColor: '#ef4444', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: 'rgba(242, 54, 69, 0.16)', borderColor: 'rgba(242, 54, 69, 0.65)', borderSize: 1 },
       });
 
       const diff = currentPrice - entryPrice;
@@ -1231,96 +1403,89 @@ export function ensureCustomOverlaysAndIndicators() {
       const pipSize = entryPrice > 500 ? (entryPrice > 5000 ? 1 : 0.1) : (entryPrice > 20 ? 0.01 : 0.0001);
       const pips = diff / pipSize;
 
+      // 3. Zone où le prix a évolué (couleur plus soutenue) + ligne diagonale en pointillés façon TradingView
       if (pCurrentY != null && !isNaN(pCurrentY)) {
-        if (currentPrice > entryPrice) {
-          const clampY = Math.max(Math.min(pTp.y, pEntry.y), Math.min(pEntry.y, pCurrentY));
+        const clampedY = currentPrice >= entryPrice
+          ? Math.max(Math.min(pTp.y, pEntry.y), Math.min(pEntry.y, pCurrentY))
+          : Math.min(Math.max(pSl.y, pEntry.y), Math.max(pEntry.y, pCurrentY));
+
+        if (Math.abs(clampedY - pEntry.y) > 1) {
           figures.push({
             type: 'polygon',
-            attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: clampY }, { x: left, y: clampY }] },
-            styles: { style: 'fill', color: 'rgba(34, 197, 94, 0.42)' },
+            attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: clampedY }, { x: left, y: clampedY }] },
+            styles: {
+              style: 'fill',
+              color: currentPrice >= entryPrice ? 'rgba(8, 153, 129, 0.42)' : 'rgba(242, 54, 69, 0.42)',
+            },
             ignoreEvent: true,
           });
-        } else if (currentPrice < entryPrice) {
-          const clampY = Math.min(Math.max(pSl.y, pEntry.y), Math.max(pEntry.y, pCurrentY));
+
+          // Ligne diagonale en pointillés reliant le point d'entrée gauche à l'évolution du prix (exactement comme TradingView)
           figures.push({
-            type: 'polygon',
-            attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: clampY }, { x: left, y: clampY }] },
-            styles: { style: 'fill', color: 'rgba(239, 68, 68, 0.42)' },
+            type: 'line',
+            attrs: {
+              coordinates: [
+                { x: left, y: pEntry.y },
+                { x: pCurrentX, y: clampedY },
+              ],
+            },
+            styles: {
+              size: 1.5,
+              color: '#787b86',
+              style: 'dashed',
+              dashedValue: [5, 5],
+            },
             ignoreEvent: true,
           });
         }
+      }
 
-        const lineColor = currentPrice >= entryPrice ? '#22c55e' : '#ef4444';
-        figures.push({
-          type: 'line',
-          attrs: { coordinates: [{ x: left, y: pCurrentY }, { x: right, y: pCurrentY }] },
-          styles: { size: 1.5, color: lineColor, style: 'dashed', dashedValue: [5, 4] },
-          ignoreEvent: true,
-        });
+      // Ligne d'entrée solide
+      figures.push({
+        type: 'line',
+        attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }] },
+        styles: { size: 1.5, color: '#787b86' },
+      });
 
-        const badgeText = `${diff >= 0 ? '+' : ''}${pips.toFixed(1)} pips (${diff >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
-        const badgeY = Math.max(Math.min(pTp.y, pSl.y) + 14, Math.min(Math.max(pTp.y, pSl.y) - 14, pCurrentY));
-        const bW = Math.round(118 * toolScale);
-        const bH = Math.round(18 * toolScale);
+      // Info R:R, pips et % affiché uniquement quand l'outil est sélectionné (comme TradingView)
+      if (isOverlayCurrentlySelected(overlay)) {
+        const badgeText = `TP | R:R ${rr} (${diff >= 0 ? '+' : ''}${pips.toFixed(1)} pips / ${diff >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
         figures.push({
-          type: 'rect',
-          attrs: { x: right - bW - 4, y: badgeY - bH / 2, width: bW, height: bH },
-          styles: { style: 'fill', color: currentPrice >= entryPrice ? 'rgba(22, 163, 74, 0.92)' : 'rgba(220, 38, 38, 0.92)' },
+          type: 'text',
+          attrs: { x: left + 6, y: pTp.y + 12, text: badgeText },
+          styles: { color: '#22c55e', size: labelFontSize, weight: 'bold' },
           ignoreEvent: true,
         });
         figures.push({
           type: 'text',
-          attrs: { x: right - bW / 2 - 4, y: badgeY, text: badgeText, align: 'center', baseline: 'middle' },
-          styles: { color: '#ffffff', size: Math.max(7, Math.round(9.5 * toolScale)), weight: 'bold' },
+          attrs: { x: left + 6, y: pSl.y - 6, text: `SL` },
+          styles: { color: '#ef4444', size: labelFontSize, weight: 'bold' },
           ignoreEvent: true,
+        });
+
+        // Poignées visuelles d'étirement (visibles uniquement quand l'outil est sélectionné)
+        const handles = [
+          { x: midX, y: pTp.y, border: '#22c55e' },
+          { x: right, y: pTp.y, border: '#22c55e' },
+          { x: midX, y: pSl.y, border: '#ef4444' },
+          { x: right, y: pSl.y, border: '#ef4444' },
+          { x: left, y: pEntry.y, border: '#2563eb' },
+          { x: right, y: pEntry.y, border: '#2563eb' },
+        ];
+        handles.forEach((h) => {
+          figures.push({
+            type: 'circle',
+            attrs: { x: h.x, y: h.y, r: 5 },
+            styles: { style: 'stroke_fill', color: '#ffffff', borderColor: h.border, borderSize: 2 },
+            ignoreEvent: true,
+          });
         });
       }
-
-      // Ligne d'entrée bleue solide
-      figures.push({
-        type: 'line',
-        attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }] },
-        styles: { size: 1.5, color: '#3b82f6' },
-      });
-
-      // Badge R:R et TP
-      figures.push({
-        type: 'text',
-        attrs: { x: left + 6, y: pTp.y + 12, text: `TP | R:R ${rr}` },
-        styles: { color: '#22c55e', size: labelFontSize, weight: 'bold' },
-        ignoreEvent: true,
-      });
-
-      // Badge SL
-      figures.push({
-        type: 'text',
-        attrs: { x: left + 6, y: pSl.y - 6, text: `SL` },
-        styles: { color: '#ef4444', size: labelFontSize, weight: 'bold' },
-        ignoreEvent: true,
-      });
-
-      // Poignées visuelles d'étirement (TP haut, SL bas, Entrée gauche, Largeur droite)
-      const handles = [
-        { x: midX, y: pTp.y, border: '#22c55e' },
-        { x: right, y: pTp.y, border: '#22c55e' },
-        { x: midX, y: pSl.y, border: '#ef4444' },
-        { x: right, y: pSl.y, border: '#ef4444' },
-        { x: left, y: pEntry.y, border: '#2563eb' },
-        { x: right, y: pEntry.y, border: '#2563eb' },
-      ];
-      handles.forEach((h) => {
-        figures.push({
-          type: 'circle',
-          attrs: { x: h.x, y: h.y, r: 5 },
-          styles: { style: 'stroke_fill', color: '#ffffff', borderColor: h.border, borderSize: 2 },
-          ignoreEvent: true,
-        });
-      });
 
       return figures;
     },
     createYAxisFigures: ({ coordinates, overlay, bounding, precision, yAxis }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!coordinates || coordinates.length < 1 || !isOverlayCurrentlySelected(overlay)) return [];
       const entryPrice = overlay.points[0]?.value || 0;
       const tpPrice = overlay.points[1]?.value || 0;
       const slPrice = overlay.points[2]?.value ?? (entryPrice - Math.abs(tpPrice - entryPrice) * 0.5);
@@ -1368,12 +1533,12 @@ export function ensureCustomOverlaysAndIndicators() {
     },
   });
 
-  // 8. Position Short (Risk / Reward TradingView — apparition dès le 1er clic + poignées d'étirement sur tous les côtés)
+  // 8. Position Short (Risk / Reward TradingView — évolution du prix avec diagonale pointillée et double teinte zone évoluée / non évoluée)
   registerOverlay({
     name: 'positionShort',
     totalStep: 3,
     needDefaultPointFigure: false,
-    createPointFigures: ({ coordinates, overlay, yAxis }) => {
+    createPointFigures: ({ coordinates, overlay, xAxis, yAxis }) => {
       if (!coordinates || coordinates.length < 1) return [];
       const pEntry = coordinates[0];
       const pTp = coordinates[1] || { x: pEntry.x + 120, y: pEntry.y + 55 };
@@ -1393,30 +1558,38 @@ export function ensureCustomOverlaysAndIndicators() {
       const reward = Math.abs(entryPrice - tpPrice);
       const rr = risk > 0 ? (reward / risk).toFixed(2) : '—';
 
-      const rawCurrent = overlay.extendData?.currentPrice;
-      const currentPrice = (rawCurrent != null && Number.isFinite(Number(rawCurrent)))
-        ? Number(rawCurrent)
-        : (getChartLatestPrice(overlay.extendData?.symbol) ?? getChartLatestPrice() ?? entryPrice);
-
-      let pCurrentY = null;
-      if (currentPrice != null && yAxis?.convertToPixel) {
-        pCurrentY = yAxis.convertToPixel(currentPrice);
-      }
+      const progress = resolvePositionPriceProgress({
+        overlay,
+        isLong: false,
+        entryPrice,
+        tpPrice,
+        slPrice,
+        pEntry,
+        pTp,
+        pSl,
+        left,
+        right,
+        xAxis,
+        yAxis,
+      });
+      const currentPrice = progress.price;
+      const pCurrentY = progress.y;
+      const pCurrentX = progress.x ?? right;
 
       const figures = [];
 
-      // Zone TP globale (vert clair)
+      // 1. Zone TP globale (zone non évoluée = teinte claire)
       figures.push({
         type: 'polygon',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: pTp.y }, { x: left, y: pTp.y }] },
-        styles: { style: 'stroke_fill', color: 'rgba(34, 197, 94, 0.16)', borderColor: '#22c55e', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: 'rgba(8, 153, 129, 0.16)', borderColor: 'rgba(8, 153, 129, 0.65)', borderSize: 1 },
       });
 
-      // Zone SL globale (rouge clair)
+      // 2. Zone SL globale (zone non évoluée = teinte claire)
       figures.push({
         type: 'polygon',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: pSl.y }, { x: left, y: pSl.y }] },
-        styles: { style: 'stroke_fill', color: 'rgba(239, 68, 68, 0.16)', borderColor: '#ef4444', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: 'rgba(242, 54, 69, 0.16)', borderColor: 'rgba(242, 54, 69, 0.65)', borderSize: 1 },
       });
 
       const diff = entryPrice - currentPrice;
@@ -1424,96 +1597,89 @@ export function ensureCustomOverlaysAndIndicators() {
       const pipSize = entryPrice > 500 ? (entryPrice > 5000 ? 1 : 0.1) : (entryPrice > 20 ? 0.01 : 0.0001);
       const pips = diff / pipSize;
 
+      // 3. Zone où le prix a évolué (couleur plus soutenue) + ligne diagonale en pointillés façon TradingView
       if (pCurrentY != null && !isNaN(pCurrentY)) {
-        if (currentPrice < entryPrice) {
-          const clampY = Math.min(Math.max(pTp.y, pEntry.y), Math.max(pEntry.y, pCurrentY));
+        const clampedY = currentPrice <= entryPrice
+          ? Math.min(Math.max(pTp.y, pEntry.y), Math.max(pEntry.y, pCurrentY))
+          : Math.max(Math.min(pSl.y, pEntry.y), Math.min(pEntry.y, pCurrentY));
+
+        if (Math.abs(clampedY - pEntry.y) > 1) {
           figures.push({
             type: 'polygon',
-            attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: clampY }, { x: left, y: clampY }] },
-            styles: { style: 'fill', color: 'rgba(34, 197, 94, 0.42)' },
+            attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: clampedY }, { x: left, y: clampedY }] },
+            styles: {
+              style: 'fill',
+              color: currentPrice <= entryPrice ? 'rgba(8, 153, 129, 0.42)' : 'rgba(242, 54, 69, 0.42)',
+            },
             ignoreEvent: true,
           });
-        } else if (currentPrice > entryPrice) {
-          const clampY = Math.max(Math.min(pSl.y, pEntry.y), Math.min(pEntry.y, pCurrentY));
+
+          // Ligne diagonale en pointillés reliant le point d'entrée gauche à l'évolution du prix (exactement comme TradingView)
           figures.push({
-            type: 'polygon',
-            attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: clampY }, { x: left, y: clampY }] },
-            styles: { style: 'fill', color: 'rgba(239, 68, 68, 0.42)' },
+            type: 'line',
+            attrs: {
+              coordinates: [
+                { x: left, y: pEntry.y },
+                { x: pCurrentX, y: clampedY },
+              ],
+            },
+            styles: {
+              size: 1.5,
+              color: '#787b86',
+              style: 'dashed',
+              dashedValue: [5, 5],
+            },
             ignoreEvent: true,
           });
         }
+      }
 
-        const lineColor = currentPrice <= entryPrice ? '#22c55e' : '#ef4444';
-        figures.push({
-          type: 'line',
-          attrs: { coordinates: [{ x: left, y: pCurrentY }, { x: right, y: pCurrentY }] },
-          styles: { size: 1.5, color: lineColor, style: 'dashed', dashedValue: [5, 4] },
-          ignoreEvent: true,
-        });
+      // Ligne d'entrée solide
+      figures.push({
+        type: 'line',
+        attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }] },
+        styles: { size: 1.5, color: '#787b86' },
+      });
 
-        const badgeText = `${diff >= 0 ? '+' : ''}${pips.toFixed(1)} pips (${diff >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
-        const badgeY = Math.max(Math.min(pTp.y, pSl.y) + 14, Math.min(Math.max(pTp.y, pSl.y) - 14, pCurrentY));
-        const bW = Math.round(118 * toolScale);
-        const bH = Math.round(18 * toolScale);
+      // Info R:R, pips et % affiché uniquement quand l'outil est sélectionné (comme TradingView)
+      if (isOverlayCurrentlySelected(overlay)) {
+        const badgeText = `TP | R:R ${rr} (${diff >= 0 ? '+' : ''}${pips.toFixed(1)} pips / ${diff >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
         figures.push({
-          type: 'rect',
-          attrs: { x: right - bW - 4, y: badgeY - bH / 2, width: bW, height: bH },
-          styles: { style: 'fill', color: currentPrice <= entryPrice ? 'rgba(22, 163, 74, 0.92)' : 'rgba(220, 38, 38, 0.92)' },
+          type: 'text',
+          attrs: { x: left + 6, y: pTp.y - 6, text: badgeText },
+          styles: { color: '#22c55e', size: labelFontSize, weight: 'bold' },
           ignoreEvent: true,
         });
         figures.push({
           type: 'text',
-          attrs: { x: right - bW / 2 - 4, y: badgeY, text: badgeText, align: 'center', baseline: 'middle' },
-          styles: { color: '#ffffff', size: Math.max(7, Math.round(9.5 * toolScale)), weight: 'bold' },
+          attrs: { x: left + 6, y: pSl.y + 14, text: `SL` },
+          styles: { color: '#ef4444', size: labelFontSize, weight: 'bold' },
           ignoreEvent: true,
+        });
+
+        // Poignées visuelles d'étirement (visibles uniquement quand l'outil est sélectionné)
+        const handles = [
+          { x: midX, y: pTp.y, border: '#22c55e' },
+          { x: right, y: pTp.y, border: '#22c55e' },
+          { x: midX, y: pSl.y, border: '#ef4444' },
+          { x: right, y: pSl.y, border: '#ef4444' },
+          { x: left, y: pEntry.y, border: '#2563eb' },
+          { x: right, y: pEntry.y, border: '#2563eb' },
+        ];
+        handles.forEach((h) => {
+          figures.push({
+            type: 'circle',
+            attrs: { x: h.x, y: h.y, r: 5 },
+            styles: { style: 'stroke_fill', color: '#ffffff', borderColor: h.border, borderSize: 2 },
+            ignoreEvent: true,
+          });
         });
       }
-
-      // Ligne d'entrée bleue solide
-      figures.push({
-        type: 'line',
-        attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }] },
-        styles: { size: 1.5, color: '#3b82f6' },
-      });
-
-      // Badge R:R et TP
-      figures.push({
-        type: 'text',
-        attrs: { x: left + 6, y: pTp.y - 6, text: `TP | R:R ${rr}` },
-        styles: { color: '#22c55e', size: labelFontSize, weight: 'bold' },
-        ignoreEvent: true,
-      });
-
-      // Badge SL
-      figures.push({
-        type: 'text',
-        attrs: { x: left + 6, y: pSl.y + 14, text: `SL` },
-        styles: { color: '#ef4444', size: labelFontSize, weight: 'bold' },
-        ignoreEvent: true,
-      });
-
-      // Poignées visuelles d'étirement (TP bas, SL haut, Entrée gauche, Largeur droite)
-      const handles = [
-        { x: midX, y: pTp.y, border: '#22c55e' },
-        { x: right, y: pTp.y, border: '#22c55e' },
-        { x: midX, y: pSl.y, border: '#ef4444' },
-        { x: right, y: pSl.y, border: '#ef4444' },
-        { x: left, y: pEntry.y, border: '#2563eb' },
-        { x: right, y: pEntry.y, border: '#2563eb' },
-      ];
-      handles.forEach((h) => {
-        figures.push({
-          type: 'circle',
-          attrs: { x: h.x, y: h.y, r: 5 },
-          styles: { style: 'stroke_fill', color: '#ffffff', borderColor: h.border, borderSize: 2 },
-          ignoreEvent: true,
-        });
-      });
 
       return figures;
     },
     createYAxisFigures: ({ coordinates, overlay, bounding, precision, yAxis }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!coordinates || coordinates.length < 1 || !isOverlayCurrentlySelected(overlay)) return [];
       const entryPrice = overlay.points[0]?.value || 0;
       const tpPrice = overlay.points[1]?.value || 0;
       const slPrice = overlay.points[2]?.value ?? (entryPrice + Math.abs(entryPrice - tpPrice) * 0.5);
@@ -1774,24 +1940,26 @@ export function ensureCustomOverlaysAndIndicators() {
         });
       });
 
-      const handlePts = [
-        { x: minX, y: minY },
-        { x: midX, y: minY },
-        { x: maxX, y: minY },
-        { x: maxX, y: midY },
-        { x: maxX, y: maxY },
-        { x: midX, y: maxY },
-        { x: minX, y: maxY },
-        { x: minX, y: midY },
-      ];
-      handlePts.forEach((pt) => {
-        figures.push({
-          type: 'circle',
-          attrs: { x: pt.x, y: pt.y, r: 5 },
-          styles: { style: 'stroke_fill', color: '#ffffff', borderColor: strokeColor, borderSize: 2 },
-          ignoreEvent: true,
+      if (isOverlayCurrentlySelected(overlay)) {
+        const handlePts = [
+          { x: minX, y: minY },
+          { x: midX, y: minY },
+          { x: maxX, y: minY },
+          { x: maxX, y: midY },
+          { x: maxX, y: maxY },
+          { x: midX, y: maxY },
+          { x: minX, y: maxY },
+          { x: minX, y: midY },
+        ];
+        handlePts.forEach((pt) => {
+          figures.push({
+            type: 'circle',
+            attrs: { x: pt.x, y: pt.y, r: 5 },
+            styles: { style: 'stroke_fill', color: '#ffffff', borderColor: strokeColor, borderSize: 2 },
+            ignoreEvent: true,
+          });
         });
-      });
+      }
 
       return figures;
     },
@@ -2775,8 +2943,9 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     return () => window.removeEventListener('beforeunload', saveDrawings);
   }, [saveDrawings]);
 
-  // Garantit que le défilement gauche-droite et le zoom restent toujours actifs au repos (évite tout blocage du graphique)
+  // Garantit que le défilement gauche-droite et le zoom restent toujours actifs au repos + synchronise la visibilité des poignées d'étirement
   useEffect(() => {
+    setActiveSelectedOverlayId(selectedOverlay?.id || null);
     const chart = chartRef?.current;
     if (!chart) return;
     if (!drawingOverlayIdRef.current && !touchDragInfoRef.current) {
@@ -2785,6 +2954,9 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         chart.setZoomEnabled?.(true);
       } catch (_) {}
     }
+    try {
+      chart.adjustPaneViewport?.(false, true, true, true, true);
+    } catch (_) {}
     return () => {
       try {
         chart?.setScrollEnabled?.(true);
@@ -2972,17 +3144,68 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       try { chart._chartStore?.getOverlayStore()?.progressInstanceComplete?.(); } catch (_) {}
     };
 
+    // Distance entre un point (x, y) et un segment [pA, pB]
+    const distToSeg = (x, y, pA, pB) => {
+      if (!pA || !pB || pA.x == null || pB.x == null) return Infinity;
+      const l2 = (pB.x - pA.x) ** 2 + (pB.y - pA.y) ** 2;
+      if (l2 === 0) return Math.hypot(x - pA.x, y - pA.y);
+      let t = ((x - pA.x) * (pB.x - pA.x) + (y - pA.y) * (pB.y - pA.y)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(x - (pA.x + t * (pB.x - pA.x)), y - (pA.y + t * (pB.y - pA.y)));
+    };
+
+    // Recherche si le doigt/curseur (x, y) touche le corps d'un outil d'analyse déjà posé (pour le sélectionner ou désélectionner au clic hors outil)
+    const findHitOverlayBody = (chart, x, y, isTouch) => {
+      const tol = isTouch ? 24 : 14;
+      const ids = Array.from(activeOverlayIdsRef.current).reverse();
+      for (const id of ids) {
+        const ov = chart.getOverlayById?.(id);
+        if (!ov || !Array.isArray(ov.points) || ov.points.length === 0) continue;
+        const coords = ptsToPx(chart, ov.points);
+        if (!coords.length) continue;
+
+        if ((ov.name === 'rect' || ov.name === 'gannBox' || ov.name === 'fibonacciLine') && coords.length >= 2) {
+          const [c0, c1] = coords;
+          if (!c0 || !c1) continue;
+          const minX = Math.min(c0.x, c1.x) - tol;
+          const maxX = Math.max(c0.x, c1.x) + tol;
+          const minY = Math.min(c0.y, c1.y) - tol;
+          const maxY = Math.max(c0.y, c1.y) + tol;
+          if (x >= minX && x <= maxX && y >= minY && y <= maxY) return ov;
+        } else if ((ov.name === 'positionLong' || ov.name === 'positionShort') && coords.length >= 2) {
+          const cEntry = coords[0];
+          const cTp = coords[1];
+          const cSl = coords[2] || { x: cTp.x, y: cEntry.y + (cEntry.y - cTp.y) * 0.55 };
+          const left = Math.min(cEntry.x, cTp.x, cSl.x) - tol;
+          const right = Math.max(left + 80, cEntry.x, cTp.x, cSl.x) + tol;
+          const minY = Math.min(cEntry.y, cTp.y, cSl.y) - tol;
+          const maxY = Math.max(cEntry.y, cTp.y, cSl.y) + tol;
+          if (x >= left && x <= right && y >= minY && y <= maxY) return ov;
+        } else if (ov.name === 'horizontalStraightLine' || ov.name === 'priceLine') {
+          if (Math.abs(y - coords[0].y) <= tol) return ov;
+        } else if (ov.name === 'verticalStraightLine') {
+          if (Math.abs(x - coords[0].x) <= tol) return ov;
+        } else if (ov.name === 'horizontalRayLine') {
+          if (Math.abs(y - coords[0].y) <= tol) return ov;
+        } else if (coords.length === 1) {
+          if (Math.hypot(x - coords[0].x, y - coords[0].y) <= tol + 25) return ov;
+        } else {
+          for (let i = 1; i < coords.length; i++) {
+            if (distToSeg(x, y, coords[i - 1], coords[i]) <= tol) return ov;
+          }
+        }
+      }
+      return null;
+    };
+
     // Recherche si le doigt/curseur (x, y) touche une poignée d'étirement d'un outil existant
     const findHitHandle = (chart, x, y, isTouch) => {
       const hitRadius = isTouch ? 28 : 14;
       const edgeTolerance = isTouch ? 18 : 10;
 
-      // Tester d'abord l'outil sélectionné, puis les autres outils actifs
-      const candidateIds = [];
-      if (selectedOverlay?.id) candidateIds.push(selectedOverlay.id);
-      activeOverlayIdsRef.current.forEach((id) => {
-        if (!candidateIds.includes(id)) candidateIds.push(id);
-      });
+      // Poignées d'étirement actives uniquement sur l'outil actuellement sélectionné (clic sur l'outil d'abord pour faire apparaître ses poignées)
+      if (!selectedOverlay?.id) return null;
+      const candidateIds = [selectedOverlay.id];
 
       for (const id of candidateIds) {
         const ov = chart.getOverlayById?.(id);
@@ -3180,6 +3403,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             });
             finalizeKLineDrawing(chart, ov);
             drawingOverlayIdRef.current = null;
+            setActiveSelectedOverlayId(ovId);
             setSelectedOverlay(ov);
 
             touchDragInfoRef.current = {
@@ -3208,6 +3432,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           });
           finalizeKLineDrawing(chart, ov);
           drawingOverlayIdRef.current = null;
+          setActiveSelectedOverlayId(ovId);
           setSelectedOverlay(ov);
 
           touchDragInfoRef.current = {
@@ -3231,6 +3456,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         rawEvent?.stopPropagation?.();
         if (isTouch) rawEvent?.preventDefault?.();
         try { chart.setScrollEnabled?.(false); } catch (_) {}
+        setActiveSelectedOverlayId(hit.overlay.id);
         setSelectedOverlay(hit.overlay);
         touchDragInfoRef.current = {
           mode: 'resize_handle',
@@ -3240,6 +3466,22 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           startX: clientX,
           startY: clientY,
         };
+        return;
+      }
+
+      // 3. Clic sur le corps d'un outil déjà positionné -> fait réapparaître ses points d'étirement
+      //    Clic dans le vide du graphique -> fait disparaître les points d'étirement de l'outil sélectionné
+      const hitBodyOv = findHitOverlayBody(chart, x, y, isTouch);
+      if (hitBodyOv) {
+        if (selectedOverlay?.id !== hitBodyOv.id) {
+          setActiveSelectedOverlayId(hitBodyOv.id);
+          setSelectedOverlay(hitBodyOv);
+          try { chart.adjustPaneViewport?.(false, true, true, true, true); } catch (_) {}
+        }
+      } else if (selectedOverlay) {
+        setActiveSelectedOverlayId(null);
+        setSelectedOverlay(null);
+        try { chart.adjustPaneViewport?.(false, true, true, true, true); } catch (_) {}
       }
     };
 

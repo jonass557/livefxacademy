@@ -148,51 +148,174 @@ function GridPicker({ icon, label, value, options, onSelect, width = 'w-56', hid
   );
 }
 
-// Sélecteur de période (dates de début et de fin, délimitées sur le graphique).
-function PeriodPicker({ startDate, endDate, onChange, isEn = false }) {
+// Sélecteur de date de départ du Backtesting (Année, Mois, Jour) :
+// Dès que l'utilisateur valide, le graphique se positionne immédiatement à cette date tout en gardant l'historique antérieur, prêt pour le Play jusqu'à aujourd'hui.
+function PeriodPicker({ startDate, endDate, onChange, onValidateStart, isEn = false }) {
   const [open, setOpen] = useState(false);
+
+  const parseYMD = (dStr) => {
+    const parts = String(dStr || '').split('-').map(Number);
+    const now = new Date();
+    const y = parts[0] && parts[0] >= 2000 ? parts[0] : now.getFullYear();
+    const m = parts[1] && parts[1] >= 1 && parts[1] <= 12 ? parts[1] : (now.getMonth() + 1);
+    const d = parts[2] && parts[2] >= 1 && parts[2] <= 31 ? parts[2] : now.getDate();
+    return { y, m, d };
+  };
+
+  const initial = parseYMD(startDate);
+  const [year, setYear] = useState(initial.y);
+  const [month, setMonth] = useState(initial.m);
+  const [day, setDay] = useState(initial.d);
+
+  useEffect(() => {
+    const p = parseYMD(startDate);
+    setYear(p.y);
+    setMonth(p.m);
+    setDay(p.d);
+  }, [startDate]);
+
+  const currentYear = new Date().getFullYear();
+  const years = useMemo(() => {
+    const list = [];
+    for (let y = currentYear; y >= 2015; y--) list.push(y);
+    return list;
+  }, [currentYear]);
+
+  const months = useMemo(() => (
+    isEn
+      ? [
+          { v: 1, l: '01 - Jan' }, { v: 2, l: '02 - Feb' }, { v: 3, l: '03 - Mar' }, { v: 4, l: '04 - Apr' },
+          { v: 5, l: '05 - May' }, { v: 6, l: '06 - Jun' }, { v: 7, l: '07 - Jul' }, { v: 8, l: '08 - Aug' },
+          { v: 9, l: '09 - Sep' }, { v: 10, l: '10 - Oct' }, { v: 11, l: '11 - Nov' }, { v: 12, l: '12 - Dec' },
+        ]
+      : [
+          { v: 1, l: '01 - Janv.' }, { v: 2, l: '02 - Févr.' }, { v: 3, l: '03 - Mars' }, { v: 4, l: '04 - Avr.' },
+          { v: 5, l: '05 - Mai' }, { v: 6, l: '06 - Juin' }, { v: 7, l: '07 - Juil.' }, { v: 8, l: '08 - Août' },
+          { v: 9, l: '09 - Sept.' }, { v: 10, l: '10 - Oct.' }, { v: 11, l: '11 - Nov.' }, { v: 12, l: '12 - Déc.' },
+        ]
+  ), [isEn]);
+
+  const daysInMonth = useMemo(() => new Date(year, month, 0).getDate(), [year, month]);
+  const days = useMemo(() => {
+    const list = [];
+    for (let d = 1; d <= daysInMonth; d++) list.push(d);
+    return list;
+  }, [daysInMonth]);
+
   const fmtShort = (dStr) => {
     const d = new Date(dStr);
     if (isNaN(d.getTime())) return dStr;
-    return d.toLocaleDateString(isEn ? 'en-US' : 'fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    return d.toLocaleDateString(isEn ? 'en-US' : 'fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   };
-  const label = `${fmtShort(startDate)} → ${fmtShort(endDate)}`;
-  const setPreset = (days) => {
+  const label = `${fmtShort(startDate)} → ${isEn ? 'Today' : "Auj."}`;
+
+  const applyDateAndJump = (nextStartStr) => {
+    const todayStr = toInputDate(new Date());
+    const safeStart = nextStartStr > todayStr ? todayStr : nextStartStr;
+    onChange(safeStart, todayStr);
+    onValidateStart?.(safeStart, todayStr);
+    setOpen(false);
+  };
+
+  const handleValidateYMD = () => {
+    const safeDay = Math.min(day, daysInMonth);
+    const pad = (n) => String(n).padStart(2, '0');
+    const formatted = `${year}-${pad(month)}-${pad(safeDay)}`;
+    applyDateAndJump(formatted);
+  };
+
+  const setPreset = (daysCount) => {
     const end = new Date();
-    const start = new Date(end.getTime() - days * 24 * 3600 * 1000);
-    onChange(toInputDate(start), toInputDate(end));
+    const start = new Date(end.getTime() - daysCount * 24 * 3600 * 1000);
+    applyDateAndJump(toInputDate(start));
   };
+
   return (
     <Dropdown
-      open={open} setOpen={setOpen} width="w-64"
-      trigger={<PickerButton icon={CalendarRange} label={isEn ? 'Period' : 'Période'} hideLabelOnMobile value={label} onClick={() => setOpen((o) => !o)} />}
+      open={open} setOpen={setOpen} width="w-72"
+      trigger={<PickerButton icon={CalendarRange} label={isEn ? 'Date' : 'Date'} hideLabelOnMobile value={label} onClick={() => setOpen((o) => !o)} />}
     >
-      <div className="p-2 space-y-2">
-        <div className="flex flex-wrap gap-1">
-          {[
-            { d: 30, l: isEn ? '1 month' : '1 mois' },
-            { d: 90, l: isEn ? '3 months' : '3 mois' },
-            { d: 180, l: isEn ? '6 months' : '6 mois' },
-            { d: 365, l: isEn ? '1 year' : '1 an' },
-          ].map((p) => (
-            <Button key={p.d} size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setPreset(p.d)}>
-              {p.l}
-            </Button>
-          ))}
+      <div className="p-2.5 space-y-2.5">
+        <div className="text-xs font-bold text-foreground">
+          {isEn ? 'Select backtest start date' : 'Choisir la date de départ du backtest'}
         </div>
-        <div className="space-y-1.5">
-          <label className="text-xs text-muted-foreground">{isEn ? 'Start' : 'Début'}</label>
-          <input
-            type="date" value={startDate} max={endDate}
-            onChange={(e) => onChange(e.target.value, endDate)}
-            className="w-full rounded-md border bg-background px-2 py-1 text-sm"
-          />
-          <label className="text-xs text-muted-foreground">{isEn ? 'End' : 'Fin'}</label>
-          <input
-            type="date" value={endDate} min={startDate} max={toInputDate(new Date())}
-            onChange={(e) => onChange(startDate, e.target.value)}
-            className="w-full rounded-md border bg-background px-2 py-1 text-sm"
-          />
+
+        {/* Sélection directe Année / Mois / Jour */}
+        <div className="grid grid-cols-3 gap-1.5">
+          <div>
+            <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+              {isEn ? 'Year' : 'Année'}
+            </label>
+            <select
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+              className="w-full h-8 rounded-md border bg-background px-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+              {isEn ? 'Month' : 'Mois'}
+            </label>
+            <select
+              value={month}
+              onChange={(e) => setMonth(Number(e.target.value))}
+              className="w-full h-8 rounded-md border bg-background px-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary"
+            >
+              {months.map((m) => (
+                <option key={m.v} value={m.v}>{m.l}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+              {isEn ? 'Day' : 'Jour'}
+            </label>
+            <select
+              value={Math.min(day, daysInMonth)}
+              onChange={(e) => setDay(Number(e.target.value))}
+              className="w-full h-8 rounded-md border bg-background px-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary"
+            >
+              {days.map((d) => (
+                <option key={d} value={d}>{String(d).padStart(2, '0')}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Bouton Valider : pointe immédiatement le graphique à la date choisie en gardant l'historique antérieur */}
+        <Button
+          size="sm"
+          onClick={handleValidateYMD}
+          className="w-full h-8 text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
+        >
+          {isEn ? 'Validate & Point Chart to Date' : 'Valider et pointer à cette date'}
+        </Button>
+
+        {/* Raccourcis rapides */}
+        <div className="pt-1.5 border-t border-border/60">
+          <div className="text-[10px] text-muted-foreground mb-1">
+            {isEn ? 'Quick presets (up to today):' : "Raccourcis rapides (jusqu'à aujourd'hui) :"}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {[
+              { d: 7, l: isEn ? '7 days' : '7 jours' },
+              { d: 30, l: isEn ? '1 month' : '1 mois' },
+              { d: 90, l: isEn ? '3 months' : '3 mois' },
+              { d: 180, l: isEn ? '6 months' : '6 mois' },
+              { d: 365, l: isEn ? '1 year' : '1 an' },
+              { d: 730, l: isEn ? '2 years' : '2 ans' },
+            ].map((p) => (
+              <Button key={p.d} size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => setPreset(p.d)}>
+                {p.l}
+              </Button>
+            ))}
+          </div>
         </div>
       </div>
     </Dropdown>
@@ -212,6 +335,7 @@ const Backtesting = () => {
   const [candles, setCandles] = useState(null);
   const [loading, setLoading] = useState(true);
   const [replaySignal, setReplaySignal] = useState(0); // incrémenté à chaque clic sur Replay
+  const [jumpToStartSignal, setJumpToStartSignal] = useState(0); // incrémenté dès validation d'une date (Année/Mois/Jour)
 
   const [form, setForm] = useState(() => {
     const end = new Date();
@@ -259,14 +383,14 @@ const Backtesting = () => {
         if (!cancelled) {
           const list = Array.isArray(r.data?.candles) && r.data.candles.length > 0
             ? r.data.candles
-            : generateClientFallbackCandles(form.symbol, form.timeframe, 450);
+            : generateClientFallbackCandles(form.symbol, form.timeframe, 1200);
           setCandles(list);
           setError(null);
         }
       })
       .catch(() => {
         if (!cancelled) {
-          const fallback = generateClientFallbackCandles(form.symbol, form.timeframe, 450);
+          const fallback = generateClientFallbackCandles(form.symbol, form.timeframe, 1200);
           setCandles(fallback);
           setError(null);
         }
@@ -311,6 +435,10 @@ const Backtesting = () => {
             <PeriodPicker
               startDate={form.start_date} endDate={form.end_date}
               onChange={(s, e) => setForm((f) => ({ ...f, start_date: s, end_date: e }))}
+              onValidateStart={(s, e) => {
+                setForm((f) => ({ ...f, start_date: s, end_date: e }));
+                setJumpToStartSignal((n) => n + 1);
+              }}
               isEn={isEn}
             />
           </div>
@@ -322,6 +450,10 @@ const Backtesting = () => {
             <PeriodPicker
               startDate={form.start_date} endDate={form.end_date}
               onChange={(s, e) => setForm((f) => ({ ...f, start_date: s, end_date: e }))}
+              onValidateStart={(s, e) => {
+                setForm((f) => ({ ...f, start_date: s, end_date: e }));
+                setJumpToStartSignal((n) => n + 1);
+              }}
               isEn={isEn}
             />
           </div>
@@ -357,6 +489,7 @@ const Backtesting = () => {
           initialBalance={INITIAL_BALANCE}
           loading={loading}
           replaySignal={replaySignal}
+          jumpToStartSignal={jumpToStartSignal}
           error={error}
           onRetry={() => setReloadKey((k) => k + 1)}
         />

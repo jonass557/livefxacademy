@@ -15,7 +15,7 @@ import {
   useChartStyles, ChartStyleButton, ChartStyleSettingsModal,
   useChartOverlayManager, SelectedOverlayBar, CandleCountdownBadge,
   ChartErrorBoundary, usePriceAlerts, ChartAlertsMenu,
-  CreatePriceAlertDialog, ChartContextMenu, setChartLatestPrice,
+  CreatePriceAlertDialog, ChartContextMenu, setChartLatestPrice, setChartCandlesData,
   formatAlertNotificationMessage,
 } from '../backtest/chartShared';
 import { demoApi, DEMO_TIMEFRAMES, generateClientFallbackCandles } from '../../lib/demoApi';
@@ -214,6 +214,10 @@ export default function DemoChart({ symbol, symbolName, timeframe, onSelectTimef
           chart.applyMoreData([], false);
         } else {
           chart.applyMoreData(olderKline, true);
+          const fullList = chart.getDataList?.();
+          if (Array.isArray(fullList) && fullList.length > 0) {
+            setChartCandlesData(currentSym, fullList);
+          }
         }
       } catch (err) {
         console.warn('[DemoChart] Erreur chargement historique antérieur:', err.message);
@@ -267,6 +271,10 @@ export default function DemoChart({ symbol, symbolName, timeframe, onSelectTimef
     const chart = chartRef.current;
     if (!chart || price == null || !Number.isFinite(Number(price))) return;
     try {
+      const dataList = chart.getDataList?.();
+      if (Array.isArray(dataList) && dataList.length > 0) {
+        setChartCandlesData(symbolRef.current, dataList);
+      }
       const longOverlays = chart.getOverlayList?.({ name: 'positionLong' }) || [];
       const shortOverlays = chart.getOverlayList?.({ name: 'positionShort' }) || [];
       const allPos = [...longOverlays, ...shortOverlays];
@@ -307,6 +315,7 @@ export default function DemoChart({ symbol, symbolName, timeframe, onSelectTimef
       }));
     }
     if (preloaded && preloaded.length && chartRef.current) {
+      setChartCandlesData(symbol, preloaded);
       chartRef.current.applyNewData(preloaded);
       chartRef.current.setBarSpace?.(9);
       chartRef.current.scrollToRealTime?.();
@@ -364,6 +373,7 @@ export default function DemoChart({ symbol, symbolName, timeframe, onSelectTimef
             digitsSetRef.current = true;
           }
           if (!isBackground) {
+            setChartCandlesData(symbol, kline);
             chartRef.current.applyNewData(kline);
             chartRef.current.setBarSpace?.(9);
             chartRef.current.scrollToRealTime?.();
