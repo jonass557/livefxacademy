@@ -2776,6 +2776,10 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
   const drawingOverlayIdRef = useRef(null);
   const touchDragInfoRef = useRef(null);
   const activeOverlayIdsRef = useRef(new Set());
+  const historyStackRef = useRef([]);
+  const historyIndexRef = useRef(-1);
+  const isApplyingHistoryRef = useRef(false);
+  const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
 
   const targetSymbol = options?.symbol || 'GLOBAL';
   const getStorageKey = useCallback(() => {
@@ -2816,7 +2820,23 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       } catch (_) {}
     });
     try {
-      localStorage.setItem(getStorageKey(), JSON.stringify(drawings));
+      const json = JSON.stringify(drawings);
+      localStorage.setItem(getStorageKey(), json);
+      if (!isApplyingHistoryRef.current) {
+        const stack = historyStackRef.current;
+        const idx = historyIndexRef.current;
+        if (stack[idx] !== json) {
+          const nextStack = stack.slice(0, idx + 1);
+          nextStack.push(json);
+          if (nextStack.length > 40) nextStack.shift();
+          historyStackRef.current = nextStack;
+          historyIndexRef.current = nextStack.length - 1;
+          setHistoryState({
+            canUndo: historyIndexRef.current > 0,
+            canRedo: false,
+          });
+        }
+      }
     } catch (_) {}
   }, [chartRef, getStorageKey]);
 
@@ -3699,6 +3719,76 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     };
   }, [containerRef, chartRef, saveDrawings, selectedOverlay, options?.alertsManager]);
 
+  const applyDrawingSnapshot = useCallback((jsonStr) => {
+    const chart = chartRef?.current;
+    if (!chart) return;
+    isApplyingHistoryRef.current = true;
+    try {
+      activeOverlayIdsRef.current.clear();
+      chart.removeOverlay({ groupId: 'draw' });
+      setActiveSelectedOverlayId(null);
+      setSelectedOverlay(null);
+      const list = jsonStr ? JSON.parse(jsonStr) : [];
+      if (Array.isArray(list)) {
+        list.forEach((item) => {
+          if (!item.name || !Array.isArray(item.points) || !item.points.length) return;
+          const id = chart.createOverlay({
+            id: item.id,
+            name: item.name,
+            groupId: 'draw',
+            points: item.points,
+            styles: item.styles,
+            extendData: item.extendData,
+            onSelected: ({ overlay }) => { setSelectedOverlay(overlay); return true; },
+            onDeselected: () => { setSelectedOverlay(null); return true; },
+            onClick: ({ overlay, x, y }) => {
+              if (x != null && y != null) overlay._clickPixel = { x, y };
+              setSelectedOverlay(overlay);
+              return true;
+            },
+            onPressedMoveEnd: () => {
+              setTimeout(() => saveDrawings(), 60);
+              return true;
+            },
+            onDoubleClick: ({ overlay, x, y }) => {
+              if (x != null && y != null) overlay._clickPixel = { x, y };
+              overlay._editTrigger = Date.now();
+              setSelectedOverlay(overlay);
+              setEditTick((t) => t + 1);
+              return true;
+            },
+            onRightClick: ({ overlay }) => { deleteOverlay(overlay); return true; },
+          });
+          if (id) activeOverlayIdsRef.current.add(id);
+        });
+      }
+      localStorage.setItem(getStorageKey(), jsonStr || '[]');
+    } catch (_) {}
+    isApplyingHistoryRef.current = false;
+  }, [chartRef, deleteOverlay, getStorageKey, saveDrawings]);
+
+  const undoDrawing = useCallback(() => {
+    if (historyIndexRef.current <= 0) return false;
+    historyIndexRef.current -= 1;
+    applyDrawingSnapshot(historyStackRef.current[historyIndexRef.current]);
+    setHistoryState({
+      canUndo: historyIndexRef.current > 0,
+      canRedo: historyIndexRef.current < historyStackRef.current.length - 1,
+    });
+    return true;
+  }, [applyDrawingSnapshot]);
+
+  const redoDrawing = useCallback(() => {
+    if (historyIndexRef.current >= historyStackRef.current.length - 1) return false;
+    historyIndexRef.current += 1;
+    applyDrawingSnapshot(historyStackRef.current[historyIndexRef.current]);
+    setHistoryState({
+      canUndo: historyIndexRef.current > 0,
+      canRedo: historyIndexRef.current < historyStackRef.current.length - 1,
+    });
+    return true;
+  }, [applyDrawingSnapshot]);
+
   return {
     selectedOverlay,
     setSelectedOverlay,
@@ -3708,6 +3798,10 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     createDrawing,
     saveDrawings,
     restoreDrawings,
+    undoDrawing,
+    redoDrawing,
+    canUndo: historyState.canUndo,
+    canRedo: historyState.canRedo,
   };
 }
 

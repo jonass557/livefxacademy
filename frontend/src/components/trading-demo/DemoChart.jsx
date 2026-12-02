@@ -18,13 +18,14 @@ import {
   CreatePriceAlertDialog, ChartContextMenu, setChartLatestPrice, setChartCandlesData,
   formatAlertNotificationMessage,
 } from '../backtest/chartShared';
+import TradingViewNavbar, { getStoredTvSettings } from '../backtest/TradingViewNavbar';
 import { demoApi, DEMO_TIMEFRAMES, generateClientFallbackCandles } from '../../lib/demoApi';
 import { useLanguageStore } from '../../store/languageStore';
 import { useRealtimeQuote } from '../../hooks/useMarketSocket';
 
 const RELOAD_MS = 20000;
 
-export default function DemoChart({ symbol, symbolName, timeframe, onSelectTimeframe, liveQuote, positions = [], orders = [] }) {
+export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSymbol, timeframe, onSelectTimeframe, liveQuote, positions = [], orders = [], onOpenTrade }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const timerRef = useRef(null);
@@ -49,6 +50,7 @@ export default function DemoChart({ symbol, symbolName, timeframe, onSelectTimef
   const [digits, setDigits] = useState(5);
   const [activeIndicators, setActiveIndicators] = useState({});
   const [fullscreen, setFullscreen] = useFullscreen();
+  const [tvSettings, setTvSettings] = useState(() => getStoredTvSettings());
 
   // État du menu contextuel (clic-droit style TradingView) et modal d'alerte
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, price: null, formattedPrice: '', symbol: '' });
@@ -629,22 +631,41 @@ export default function DemoChart({ symbol, symbolName, timeframe, onSelectTimef
   return (
     <ChartErrorBoundary>
       <div className={wrapClass}>
+        {/* Barre TradingView exacte (sans Replay ni flèches Undo/Redo sur le graphique Demo) */}
+        <TradingViewNavbar
+          chartRef={chartRef}
+          containerRef={containerRef}
+          symbol={symbol}
+          symbolName={symbolName}
+          symbols={symbols}
+          onSelectSymbol={onSelectSymbol}
+          timeframe={timeframe}
+          timeframes={DEMO_TIMEFRAMES}
+          onSelectTimeframe={onSelectTimeframe}
+          activeIndicators={activeIndicators}
+          setActiveIndicators={setActiveIndicators}
+          panesRef={panesRef}
+          alertsManager={alertsManager}
+          onOpenAlertModal={() => handleAddAlert(lastRef.current?.close)}
+          chartColors={chartColors}
+          onApplyStyles={applyStyles}
+          onApplyPreset={applyPreset}
+          onResetStyles={resetDefault}
+          fullscreen={fullscreen}
+          onToggleFullscreen={() => setFullscreen((f) => !f)}
+          isBacktest={false}
+          onOpenTrade={onOpenTrade}
+          currentPrice={lastRef.current?.close}
+          tvSettings={tvSettings}
+          onUpdateTvSettings={setTvSettings}
+          className="pl-24 sm:pl-28"
+        />
+
+        {/* Barre secondaire compacte : Outils de dessin, Zoom et Compte à rebours */}
         <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 flex-shrink-0 pl-24 sm:pl-28 pr-1 py-0.5" data-chart-toolbar>
-          <span className="text-xs font-semibold text-primary mr-1">{symbolName || symbol}</span>
-          
-          {/* Sélecteur d'unité de temps en liste déroulante */}
-          <TimeframeDropdown timeframe={timeframe} onSelectTimeframe={onSelectTimeframe} isEnglish={isEnglish} />
-
-          <CandleCountdownBadge timeframe={timeframe} />
-
           <DrawToolsMenu chartRef={chartRef} overlayManager={overlayManager} />
-          <IndicatorsMenu chartRef={chartRef} active={activeIndicators} setActive={setActiveIndicators} panesRef={panesRef} />
-          <ChartAlertsMenu alertsManager={alertsManager} currentPrice={lastRef.current?.close} symbol={symbolName || symbol} isEnglish={isEnglish} />
-          <ChartStyleButton onClick={() => setStyleModalOpen(true)} />
           <ChartZoomControls chartRef={chartRef} />
-          <Button size="sm" variant="outline" onClick={() => setFullscreen((f) => !f)} className="h-7 px-2 ml-auto" title={isEnglish ? 'Fullscreen' : 'Plein écran'}>
-            {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </Button>
+          {tvSettings.countdownToBarClose !== false && <CandleCountdownBadge timeframe={timeframe} />}
         </div>
 
         <div

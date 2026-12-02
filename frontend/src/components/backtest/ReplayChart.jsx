@@ -13,6 +13,7 @@ import {
   CreatePriceAlertDialog, ChartContextMenu, setChartLatestPrice, setChartCandlesData,
   formatAlertNotificationMessage,
 } from './chartShared';
+import TradingViewNavbar, { getStoredTvSettings } from './TradingViewNavbar';
 import { useLanguageStore } from '../../store/languageStore';
 import {
   Play, Pause, RotateCcw, SkipForward, SkipBack, Film, Eye, Loader2,
@@ -45,7 +46,9 @@ const fmtDateLong = (t) =>
 const fmt$ = (n) => `${n >= 0 ? '+' : ''}${Number(n).toFixed(2)} $`;
 
 export default function ReplayChart({
-  candles, symbolName, timeframe, periodBounds,
+  candles, symbol, symbolName, symbols = [], onSelectSymbol,
+  timeframe, timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H2', 'H4', 'H6', 'H8', 'D1'], onSelectTimeframe,
+  periodBounds,
   pip = 0.0001, lot = 0.1, initialBalance = 10000,
   loading = false, replaySignal = 0, jumpToStartSignal = 0, error = null, onRetry = null,
 }) {
@@ -98,6 +101,7 @@ export default function ReplayChart({
 
   const [activeIndicators, setActiveIndicators] = useState({});
   const [fullscreen, setFullscreen] = useFullscreen();
+  const [tvSettings, setTvSettings] = useState(() => getStoredTvSettings());
 
   // État du menu contextuel (clic-droit style TradingView) et modal d'alerte Replay
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, price: null, formattedPrice: '', symbol: '' });
@@ -982,7 +986,54 @@ export default function ReplayChart({
   return (
     <ChartErrorBoundary>
       <div className={wrapClass}>
-        {/* ==================== BARRE DE CONTRÔLE (TOOLBAR COMPACTE & ORGANISÉE) ==================== */}
+        {/* ==================== BARRE TRADINGVIEW EXACTE (avec Replay et flèches Undo/Redo sur Backtesting) ==================== */}
+        <TradingViewNavbar
+          chartRef={chartRef}
+          containerRef={containerRef}
+          symbol={symbol || symbolName}
+          symbolName={symbolName}
+          symbols={symbols}
+          onSelectSymbol={onSelectSymbol}
+          timeframe={timeframe}
+          timeframes={timeframes}
+          onSelectTimeframe={onSelectTimeframe}
+          activeIndicators={activeIndicators}
+          setActiveIndicators={setActiveIndicators}
+          panesRef={indicatorPanesRef}
+          alertsManager={alertsManager}
+          onOpenAlertModal={() => {
+            setAlertTargetPrice(cur?.close ? String(cur.close) : '');
+            setAlertModalOpen(true);
+          }}
+          chartColors={chartColors}
+          onApplyStyles={applyStyles}
+          onApplyPreset={applyPreset}
+          onResetStyles={resetDefault}
+          fullscreen={fullscreen}
+          onToggleFullscreen={() => setFullscreen((f) => !f)}
+          isBacktest={true}
+          onReplay={() => enterReplay()}
+          onUndo={() => {
+            if (!overlayManager?.undoDrawing?.()) {
+              stepBackward();
+            }
+          }}
+          onRedo={() => {
+            if (!overlayManager?.redoDrawing?.()) {
+              stepForward();
+            }
+          }}
+          canUndo={Boolean(overlayManager?.canUndo || index > Math.min(5, klineData.length - 1))}
+          canRedo={Boolean(overlayManager?.canRedo || index < endIdx)}
+          onOpenTrade={() => setOrderDropdownOpen((o) => !o)}
+          candles={klineData.slice(0, index + 1)}
+          currentPrice={cur?.close}
+          tvSettings={tvSettings}
+          onUpdateTvSettings={setTvSettings}
+          className={fullscreen ? 'pl-[74px] sm:pl-24' : ''}
+        />
+
+        {/* ==================== BARRE DE CONTRÔLE REPLAY (TOOLBAR COMPACTE & ORGANISÉE) ==================== */}
         <div
           className={`flex flex-wrap items-center gap-1 sm:gap-1.5 rounded-lg border bg-card px-1.5 py-1 sm:p-1.5 shrink-0 ${
             fullscreen ? 'pl-[74px] sm:pl-24' : ''

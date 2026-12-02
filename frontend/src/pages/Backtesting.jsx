@@ -545,8 +545,13 @@ const Backtesting = () => {
       <ChartErrorBoundary>
         <ReplayChart
           candles={candles}
+          symbol={form.symbol}
           symbolName={currentSymbol?.name}
+          symbols={symbols}
+          onSelectSymbol={(s) => set('symbol', s)}
           timeframe={form.timeframe}
+          timeframes={(meta?.timeframes || []).map((t) => t.key)}
+          onSelectTimeframe={(t) => set('timeframe', t)}
           periodBounds={periodBounds}
           pip={currentSymbol?.pip || 0.0001}
           lot={Number(form.position_size)}
