@@ -1965,6 +1965,248 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     },
   });
 
+  // 12b. Outils TradingView supplémentaires (Extended Line, Info Line, Trend Angle, Crossline, Measure/Range, Circle, Triangle, XABCD, Pitchfork, Sticker/Emoji/Icon, Highlighter, Callout)
+  registerOverlay({
+    name: 'extendedLine',
+    totalStep: 3,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, bounding, overlay }) => {
+      if (!coordinates || coordinates.length < 1) return [];
+      const p1 = coordinates[0];
+      const p2 = coordinates[1] || { x: p1.x + 80, y: p1.y - 35 };
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const w = bounding?.width || 1400;
+      const h = bounding?.height || 900;
+      const len = Math.hypot(dx, dy) || 1;
+      const scale = Math.max(w, h) * 2.5 / len;
+      const pA = { x: p1.x - dx * scale, y: p1.y - dy * scale };
+      const pB = { x: p1.x + dx * scale, y: p1.y + dy * scale };
+      const color = overlay?.styles?.line?.color || '#3b82f6';
+      const size = overlay?.styles?.line?.size || 2;
+      const style = overlay?.styles?.line?.style || 'solid';
+      const figs = [{ type: 'line', attrs: { coordinates: [pA, pB] }, styles: { color, size, style } }];
+      if (isOverlayCurrentlySelected(overlay)) {
+        [p1, p2].forEach((pt) => figs.push({ type: 'circle', attrs: { x: pt.x, y: pt.y, r: 5 }, styles: { style: 'stroke_fill', color: '#ffffff', borderColor: color, borderSize: 2 }, ignoreEvent: true }));
+      }
+      return figs;
+    },
+  });
+
+  registerOverlay({
+    name: 'infoLine',
+    totalStep: 3,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, overlay }) => {
+      if (!coordinates || coordinates.length < 1) return [];
+      const p1 = coordinates[0];
+      const p2 = coordinates[1] || { x: p1.x + 90, y: p1.y - 40 };
+      const color = overlay?.styles?.line?.color || '#3b82f6';
+      const size = overlay?.styles?.line?.size || 2;
+      const v1 = overlay.points?.[0]?.value || 0;
+      const v2 = overlay.points?.[1]?.value || v1;
+      const diff = v2 - v1;
+      const pct = v1 > 0 ? (diff / v1) * 100 : 0;
+      const angle = (Math.atan2(p1.y - p2.y, p2.x - p1.x) * 180 / Math.PI).toFixed(1);
+      const label = `${diff >= 0 ? '+' : ''}${diff.toFixed(4)} (${pct.toFixed(2)}%) · ${angle}°`;
+      const figs = [
+        { type: 'line', attrs: { coordinates: [p1, p2] }, styles: { color, size } },
+        { type: 'text', attrs: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 - 12, text: label, align: 'center', baseline: 'bottom' }, styles: { color: '#ffffff', size: 10, weight: 'bold', backgroundColor: 'rgba(15,23,42,0.85)', borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 }, ignoreEvent: true },
+      ];
+      if (isOverlayCurrentlySelected(overlay)) {
+        [p1, p2].forEach((pt) => figs.push({ type: 'circle', attrs: { x: pt.x, y: pt.y, r: 5 }, styles: { style: 'stroke_fill', color: '#ffffff', borderColor: color, borderSize: 2 }, ignoreEvent: true }));
+      }
+      return figs;
+    },
+  });
+
+  registerOverlay({
+    name: 'crossLine',
+    totalStep: 2,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, bounding, overlay }) => {
+      if (!coordinates || coordinates.length < 1) return [];
+      const p = coordinates[0];
+      const w = bounding?.width || 1400;
+      const h = bounding?.height || 900;
+      const color = overlay?.styles?.line?.color || '#3b82f6';
+      const size = overlay?.styles?.line?.size || 1.5;
+      return [
+        { type: 'line', attrs: { coordinates: [{ x: 0, y: p.y }, { x: w, y: p.y }] }, styles: { color, size } },
+        { type: 'line', attrs: { coordinates: [{ x: p.x, y: 0 }, { x: p.x, y: h }] }, styles: { color, size } },
+      ];
+    },
+  });
+
+  registerOverlay({
+    name: 'measureRange',
+    totalStep: 3,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, overlay }) => {
+      if (!coordinates || coordinates.length < 1) return [];
+      const p1 = coordinates[0];
+      const p2 = coordinates[1] || { x: p1.x + 100, y: p1.y - 60 };
+      const minX = Math.min(p1.x, p2.x);
+      const maxX = Math.max(p1.x, p2.x);
+      const minY = Math.min(p1.y, p2.y);
+      const maxY = Math.max(p1.y, p2.y);
+      const v1 = overlay.points?.[0]?.value || 0;
+      const v2 = overlay.points?.[1]?.value || v1;
+      const diff = v2 - v1;
+      const isUp = diff >= 0;
+      const color = isUp ? '#2962ff' : '#f23645';
+      const fill = isUp ? 'rgba(41, 98, 255, 0.16)' : 'rgba(242, 54, 69, 0.16)';
+      const pct = v1 > 0 ? (diff / v1) * 100 : 0;
+      const pipSize = v1 > 500 ? (v1 > 5000 ? 1 : 0.1) : (v1 > 20 ? 0.01 : 0.0001);
+      const pips = diff / pipSize;
+      const idx1 = overlay.points?.[0]?.dataIndex;
+      const idx2 = overlay.points?.[1]?.dataIndex;
+      const bars = (idx1 != null && idx2 != null) ? Math.abs(idx2 - idx1) : null;
+      const text = `${isUp ? '+' : ''}${pips.toFixed(1)} pips (${isUp ? '+' : ''}${pct.toFixed(2)}%)${bars != null ? ` · ${bars} bars` : ''}`;
+      const figs = [
+        { type: 'polygon', attrs: { coordinates: [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }] }, styles: { style: 'stroke_fill', color: fill, borderColor: color, borderSize: 1 } },
+        { type: 'line', attrs: { coordinates: [{ x: (minX + maxX) / 2, y: p1.y }, { x: (minX + maxX) / 2, y: p2.y }] }, styles: { color, size: 1.5 } },
+        { type: 'line', attrs: { coordinates: [{ x: p1.x, y: (minY + maxY) / 2 }, { x: p2.x, y: (minY + maxY) / 2 }] }, styles: { color, size: 1.5 } },
+        { type: 'text', attrs: { x: (minX + maxX) / 2, y: isUp ? minY - 8 : maxY + 14, text, align: 'center', baseline: 'middle' }, styles: { color: '#ffffff', size: 11, weight: 'bold', backgroundColor: color, borderRadius: 4, paddingLeft: 6, paddingRight: 6, paddingTop: 3, paddingBottom: 3 }, ignoreEvent: true },
+      ];
+      if (isOverlayCurrentlySelected(overlay)) {
+        [p1, p2].forEach((pt) => figs.push({ type: 'circle', attrs: { x: pt.x, y: pt.y, r: 5 }, styles: { style: 'stroke_fill', color: '#ffffff', borderColor: color, borderSize: 2 }, ignoreEvent: true }));
+      }
+      return figs;
+    },
+  });
+
+  registerOverlay({
+    name: 'circleOverlay',
+    totalStep: 3,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, overlay }) => {
+      if (!coordinates || coordinates.length < 1) return [];
+      const p1 = coordinates[0];
+      const p2 = coordinates[1] || { x: p1.x + 50, y: p1.y };
+      const r = Math.max(8, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const color = overlay?.styles?.line?.color || '#3b82f6';
+      const figs = [
+        { type: 'circle', attrs: { x: p1.x, y: p1.y, r }, styles: { style: 'stroke_fill', color: hexToRgba(color, 0.14), borderColor: color, borderSize: overlay?.styles?.line?.size || 2 } },
+      ];
+      if (isOverlayCurrentlySelected(overlay)) {
+        [p1, p2].forEach((pt) => figs.push({ type: 'circle', attrs: { x: pt.x, y: pt.y, r: 5 }, styles: { style: 'stroke_fill', color: '#ffffff', borderColor: color, borderSize: 2 }, ignoreEvent: true }));
+      }
+      return figs;
+    },
+  });
+
+  registerOverlay({
+    name: 'triangleShape',
+    totalStep: 4,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, overlay }) => {
+      if (!coordinates || coordinates.length < 1) return [];
+      const p1 = coordinates[0];
+      const p2 = coordinates[1] || { x: p1.x + 70, y: p1.y };
+      const p3 = coordinates[2] || { x: (p1.x + p2.x) / 2, y: p1.y - 55 };
+      const color = overlay?.styles?.line?.color || '#3b82f6';
+      const figs = [
+        { type: 'polygon', attrs: { coordinates: [p1, p2, p3] }, styles: { style: 'stroke_fill', color: hexToRgba(color, 0.16), borderColor: color, borderSize: overlay?.styles?.line?.size || 2 } },
+      ];
+      if (isOverlayCurrentlySelected(overlay)) {
+        coordinates.forEach((pt) => figs.push({ type: 'circle', attrs: { x: pt.x, y: pt.y, r: 5 }, styles: { style: 'stroke_fill', color: '#ffffff', borderColor: color, borderSize: 2 }, ignoreEvent: true }));
+      }
+      return figs;
+    },
+  });
+
+  registerOverlay({
+    name: 'xabcdPattern',
+    totalStep: 6,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, overlay }) => {
+      if (!coordinates || coordinates.length < 1) return [];
+      const labels = overlay?.extendData?.labels || ['X', 'A', 'B', 'C', 'D'];
+      const color = overlay?.styles?.line?.color || '#3b82f6';
+      const figs = [{ type: 'line', attrs: { coordinates }, styles: { color, size: overlay?.styles?.line?.size || 2 } }];
+      if (coordinates.length >= 3) {
+        figs.push({ type: 'polygon', attrs: { coordinates: [coordinates[0], coordinates[1], coordinates[2]] }, styles: { style: 'fill', color: hexToRgba(color, 0.12) }, ignoreEvent: true });
+      }
+      if (coordinates.length >= 5) {
+        figs.push({ type: 'polygon', attrs: { coordinates: [coordinates[2], coordinates[3], coordinates[4]] }, styles: { style: 'fill', color: hexToRgba(color, 0.12) }, ignoreEvent: true });
+      }
+      coordinates.forEach((pt, idx) => {
+        figs.push({ type: 'text', attrs: { x: pt.x, y: pt.y - 12, text: labels[idx] || String(idx), align: 'center', baseline: 'middle' }, styles: { color: '#ffffff', size: 10, weight: 'bold', backgroundColor: color, borderRadius: 6, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2 }, ignoreEvent: true });
+        if (isOverlayCurrentlySelected(overlay)) {
+          figs.push({ type: 'circle', attrs: { x: pt.x, y: pt.y, r: 5 }, styles: { style: 'stroke_fill', color: '#ffffff', borderColor: color, borderSize: 2 }, ignoreEvent: true });
+        }
+      });
+      return figs;
+    },
+  });
+
+  registerOverlay({
+    name: 'pitchfork',
+    totalStep: 4,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, bounding, overlay }) => {
+      if (!coordinates || coordinates.length < 2) return [];
+      const p0 = coordinates[0];
+      const p1 = coordinates[1];
+      const p2 = coordinates[2] || { x: p1.x + 20, y: p0.y + 40 };
+      const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      const dx = mid.x - p0.x;
+      const dy = mid.y - p0.y;
+      const scale = (bounding?.width || 1200) / Math.max(Math.hypot(dx, dy), 1);
+      const color = overlay?.styles?.line?.color || '#3b82f6';
+      const figs = [
+        { type: 'line', attrs: { coordinates: [p1, p2] }, styles: { color, size: 1.5 } },
+        { type: 'line', attrs: { coordinates: [p0, { x: p0.x + dx * scale, y: p0.y + dy * scale }] }, styles: { color, size: 2 } },
+        { type: 'line', attrs: { coordinates: [p1, { x: p1.x + dx * scale, y: p1.y + dy * scale }] }, styles: { color, size: 1.5 } },
+        { type: 'line', attrs: { coordinates: [p2, { x: p2.x + dx * scale, y: p2.y + dy * scale }] }, styles: { color, size: 1.5 } },
+      ];
+      if (isOverlayCurrentlySelected(overlay)) {
+        [p0, p1, p2].forEach((pt) => figs.push({ type: 'circle', attrs: { x: pt.x, y: pt.y, r: 5 }, styles: { style: 'stroke_fill', color: '#ffffff', borderColor: color, borderSize: 2 }, ignoreEvent: true }));
+      }
+      return figs;
+    },
+  });
+
+  registerOverlay({
+    name: 'highlighter',
+    totalStep: 2,
+    performEventMoveForDrawing: ({ points, performPoint }) => { points.push(performPoint); },
+    createPointFigures: ({ coordinates, overlay }) => {
+      const color = overlay?.styles?.line?.color || '#facc15';
+      return [{ type: 'line', attrs: { coordinates }, styles: { size: 14, color: hexToRgba(color, 0.35) } }];
+    },
+  });
+
+  registerOverlay({
+    name: 'stickerIcon',
+    totalStep: 2,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, overlay }) => {
+      if (!coordinates || coordinates.length < 1) return [];
+      const p = coordinates[0];
+      const ext = typeof overlay.extendData === 'object' ? overlay.extendData : {};
+      const iconText = ext.icon || ext.text || '🚀';
+      const scale = Math.max(0.5, Math.min(2.5, Number(ext.toolScale) || 1));
+      const fontSize = Math.round((Number(ext.fontSize) || 26) * scale);
+      const isSticker = Boolean(ext.isSticker);
+      const bgColor = ext.bgColor || 'rgba(37, 99, 235, 0.9)';
+      const figs = [
+        {
+          type: 'text',
+          attrs: { x: p.x, y: p.y, text: iconText, align: 'center', baseline: 'middle' },
+          styles: isSticker
+            ? { color: '#ffffff', size: Math.round(fontSize * 0.6), weight: 'bold', backgroundColor: bgColor, borderRadius: 10, paddingLeft: 8, paddingRight: 8, paddingTop: 5, paddingBottom: 5, borderColor: '#ffffff', borderSize: 1.5 }
+            : { color: ext.textColor || '#ffffff', size: fontSize, backgroundColor: 'transparent', borderColor: 'transparent', borderSize: 0 },
+        },
+      ];
+      if (isOverlayCurrentlySelected(overlay)) {
+        figs.push({ type: 'circle', attrs: { x: p.x, y: p.y + 18, r: 4 }, styles: { style: 'stroke_fill', color: '#ffffff', borderColor: '#2563eb', borderSize: 1.5 }, ignoreEvent: true });
+      }
+      return figs;
+    },
+  });
+
   // 13. Indicateur ICT Kill Zones (Asie, Londres Open, New York Open, Londres Close)
   registerIndicator({
     name: 'ICT_KZ',
@@ -2763,11 +3005,13 @@ const SINGLE_POINT_OVERLAY_TOOLS = new Set([
   'text',
   'horizontalStraightLine',
   'verticalStraightLine',
+  'crossLine',
   'priceLine',
   'priceAlertLine',
   'arrowMarker',
   'arrowUp',
   'arrowDown',
+  'stickerIcon',
 ]);
 
 export function useChartOverlayManager(chartRef, containerRef, options = {}) {
@@ -2780,6 +3024,19 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
   const historyIndexRef = useRef(-1);
   const isApplyingHistoryRef = useRef(false);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
+  const [magnetMode, setMagnetMode] = useState('off'); // 'off' | 'weak' | 'strong'
+  const [keepDrawing, setKeepDrawing] = useState(false);
+  const [eraserMode, setEraserMode] = useState(false);
+  const [drawingsLocked, setDrawingsLockedState] = useState(false);
+  const [drawingsHidden, setDrawingsHiddenState] = useState(false);
+  const [drawingCount, setDrawingCount] = useState(0);
+  const magnetModeRef = useRef('off');
+  const keepDrawingRef = useRef(false);
+  const eraserModeRef = useRef(false);
+  const lastToolRef = useRef(null);
+  useEffect(() => { magnetModeRef.current = magnetMode; }, [magnetMode]);
+  useEffect(() => { keepDrawingRef.current = keepDrawing; }, [keepDrawing]);
+  useEffect(() => { eraserModeRef.current = eraserMode; }, [eraserMode]);
 
   const targetSymbol = options?.symbol || 'GLOBAL';
   const getStorageKey = useCallback(() => {
@@ -3125,6 +3382,8 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     const TWO_POINT_STRETCH_TOOLS = new Set([
       'segment',
       'rayLine',
+      'extendedLine',
+      'infoLine',
       'horizontalRayLine',
       'rect',
       'fibonacciLine',
@@ -3132,19 +3391,53 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       'arrow',
       'positionLong',
       'positionShort',
+      'measureRange',
+      'circleOverlay',
     ]);
 
     const pxToPt = (chart, x, y) => {
+      let pt = null;
       try {
         const res = chart.convertFromPixel?.([{ x, y }], { paneId: 'candle_pane' });
-        const pt = Array.isArray(res) ? res[0] : res;
-        if (pt && pt.value != null) return pt;
+        const first = Array.isArray(res) ? res[0] : res;
+        if (first && first.value != null) pt = { ...first };
       } catch (_) {}
-      try {
-        const pt = chart.convertFromPixel?.({ x, y });
-        if (pt && pt.value != null) return pt;
-      } catch (_) {}
-      return null;
+      if (!pt) {
+        try {
+          const fallback = chart.convertFromPixel?.({ x, y });
+          if (fallback && fallback.value != null) pt = { ...fallback };
+        } catch (_) {}
+      }
+      if (pt && magnetModeRef.current !== 'off') {
+        try {
+          const dataList = chart.getDataList?.();
+          if (Array.isArray(dataList) && pt.dataIndex != null && dataList[pt.dataIndex]) {
+            const bar = dataList[pt.dataIndex];
+            const candidates = [bar.high, bar.low, bar.open, bar.close].filter((v) => v != null && Number.isFinite(Number(v)));
+            if (candidates.length) {
+              let nearest = candidates[0];
+              let bestDiff = Math.abs(pt.value - nearest);
+              for (const val of candidates) {
+                const d = Math.abs(pt.value - val);
+                if (d < bestDiff) {
+                  bestDiff = d;
+                  nearest = val;
+                }
+              }
+              if (magnetModeRef.current === 'strong') {
+                pt.value = nearest;
+              } else {
+                const pxRes = chart.convertToPixel?.([{ dataIndex: pt.dataIndex, value: nearest }], { paneId: 'candle_pane' });
+                const pxPt = Array.isArray(pxRes) ? pxRes[0] : pxRes;
+                if (pxPt && Math.abs(pxPt.y - y) <= 28) {
+                  pt.value = nearest;
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      return pt;
     };
 
     const ptsToPx = (chart, points) => {
@@ -3489,9 +3782,14 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         return;
       }
 
-      // 3. Clic sur le corps d'un outil déjà positionné -> fait réapparaître ses points d'étirement
+      // 3. Clic sur le corps d'un outil déjà positionné -> fait réapparaître ses points d'étirement (ou supprime si mode Gomme/Eraser actif)
       //    Clic dans le vide du graphique -> fait disparaître les points d'étirement de l'outil sélectionné
       const hitBodyOv = findHitOverlayBody(chart, x, y, isTouch);
+      if (hitBodyOv && eraserModeRef.current) {
+        rawEvent?.stopPropagation?.();
+        deleteOverlay(hitBodyOv);
+        return;
+      }
       if (hitBodyOv) {
         if (selectedOverlay?.id !== hitBodyOv.id) {
           setActiveSelectedOverlayId(hitBodyOv.id);
@@ -3789,6 +4087,32 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     return true;
   }, [applyDrawingSnapshot]);
 
+  const setDrawingsLocked = useCallback((locked) => {
+    setDrawingsLockedState(locked);
+    const chart = chartRef?.current;
+    if (!chart) return;
+    activeOverlayIdsRef.current.forEach((id) => {
+      try {
+        chart.overrideOverlay?.({ id, lock: locked });
+      } catch (_) {}
+    });
+  }, [chartRef]);
+
+  const setDrawingsVisible = useCallback((visible) => {
+    setDrawingsHiddenState(!visible);
+    const chart = chartRef?.current;
+    if (!chart) return;
+    activeOverlayIdsRef.current.forEach((id) => {
+      try {
+        chart.overrideOverlay?.({ id, visible });
+      } catch (_) {}
+    });
+  }, [chartRef]);
+
+  useEffect(() => {
+    setDrawingCount(activeOverlayIdsRef.current.size);
+  }, [historyState, selectedOverlay]);
+
   return {
     selectedOverlay,
     setSelectedOverlay,
@@ -3802,6 +4126,17 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     redoDrawing,
     canUndo: historyState.canUndo,
     canRedo: historyState.canRedo,
+    magnetMode,
+    setMagnetMode,
+    keepDrawing,
+    setKeepDrawing,
+    eraserMode,
+    setEraserMode,
+    drawingsLocked,
+    setDrawingsLocked,
+    drawingsHidden,
+    setDrawingsVisible,
+    drawingCount: activeOverlayIdsRef.current.size,
   };
 }
 

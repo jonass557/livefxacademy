@@ -19,6 +19,7 @@ import {
   formatAlertNotificationMessage,
 } from '../backtest/chartShared';
 import TradingViewNavbar, { getStoredTvSettings } from '../backtest/TradingViewNavbar';
+import TradingViewSidebar from '../backtest/TradingViewSidebar';
 import { demoApi, DEMO_TIMEFRAMES, generateClientFallbackCandles } from '../../lib/demoApi';
 import { useLanguageStore } from '../../store/languageStore';
 import { useRealtimeQuote } from '../../hooks/useMarketSocket';
@@ -668,11 +669,19 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           {tvSettings.countdownToBarClose !== false && <CandleCountdownBadge timeframe={timeframe} />}
         </div>
 
-        <div
-          className="relative flex-1 min-h-[300px] w-full rounded-none border-0 overflow-hidden transition-colors"
-          style={{ backgroundColor: chartColors?.bgColor || undefined }}
-          data-chart-container
-        >
+        <div className="flex flex-1 min-h-[300px] w-full overflow-hidden">
+          <TradingViewSidebar
+            chartRef={chartRef}
+            overlayManager={overlayManager}
+            activeIndicators={activeIndicators}
+            setActiveIndicators={setActiveIndicators}
+            panesRef={panesRef}
+          />
+          <div
+            className="relative flex-1 min-h-[300px] w-full rounded-none border-0 overflow-hidden transition-colors"
+            style={{ backgroundColor: chartColors?.bgColor || undefined }}
+            data-chart-container
+          >
           <ChartStyleSettingsModal
             open={styleModalOpen}
             onClose={() => setStyleModalOpen(false)}
@@ -787,6 +796,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
               await alertsManager.createAlert(data);
             }}
           />
+        </div>
         </div>
       </div>
     </ChartErrorBoundary>

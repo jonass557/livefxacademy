@@ -14,6 +14,7 @@ import {
   formatAlertNotificationMessage,
 } from './chartShared';
 import TradingViewNavbar, { getStoredTvSettings } from './TradingViewNavbar';
+import TradingViewSidebar from './TradingViewSidebar';
 import { useLanguageStore } from '../../store/languageStore';
 import {
   Play, Pause, RotateCcw, SkipForward, SkipBack, Film, Eye, Loader2,
@@ -1447,15 +1448,23 @@ export default function ReplayChart({
           </span>
         </div>
 
-        {/* ==================== CONTENEUR DU GRAPHIQUE ==================== */}
-        <div
-          className={`relative flex-1 min-h-0 w-full rounded-none border-0 overflow-hidden transition-colors ${
-            isCutting ? 'cursor-crosshair' : ''
-          }`}
-          style={{ height: chartHeight, backgroundColor: chartColors?.bgColor || undefined }}
-          data-chart-container
-          onClick={handleContainerClick}
-        >
+        {/* ==================== CONTENEUR DU GRAPHIQUE + SIDEBAR TRADINGVIEW ==================== */}
+        <div className="flex flex-1 min-h-0 w-full overflow-hidden">
+          <TradingViewSidebar
+            chartRef={chartRef}
+            overlayManager={overlayManager}
+            activeIndicators={activeIndicators}
+            setActiveIndicators={setActiveIndicators}
+            panesRef={indicatorPanesRef}
+          />
+          <div
+            className={`relative flex-1 min-h-0 w-full rounded-none border-0 overflow-hidden transition-colors ${
+              isCutting ? 'cursor-crosshair' : ''
+            }`}
+            style={{ height: chartHeight, backgroundColor: chartColors?.bgColor || undefined }}
+            data-chart-container
+            onClick={handleContainerClick}
+          >
           <ChartStyleSettingsModal
             open={styleModalOpen}
             onClose={() => setStyleModalOpen(false)}
@@ -1543,6 +1552,7 @@ export default function ReplayChart({
               await alertsManager.createAlert(data);
             }}
           />
+        </div>
         </div>
       </div>
     </ChartErrorBoundary>
