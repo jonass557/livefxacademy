@@ -32,13 +32,41 @@ const DEFAULT_BACKTEST_META = {
         { symbol: 'frxEURGBP', name: 'EUR / GBP', category: 'forex', pip: 0.0001 },
         { symbol: 'frxEURJPY', name: 'EUR / JPY', category: 'forex', pip: 0.01 },
         { symbol: 'frxGBPJPY', name: 'GBP / JPY', category: 'forex', pip: 0.01 },
+        { symbol: 'frxCADCHF', name: 'CAD / CHF', category: 'forex', pip: 0.0001 },
         { symbol: 'frxXAUUSD', name: 'Or / USD (Gold)', category: 'metal', pip: 0.1 },
         { symbol: 'frxXAGUSD', name: 'Argent / USD (Silver)', category: 'metal', pip: 0.01 },
-        { symbol: 'OTC_SPC', name: 'S&P 500 (US500)', category: 'indice', pip: 0.1 },
-        { symbol: 'OTC_NDX', name: 'Nasdaq 100 (US100)', category: 'indice', pip: 0.1 },
-        { symbol: 'OTC_DJI', name: 'Dow Jones 30 (US30)', category: 'indice', pip: 1 },
+        { symbol: 'frxXPTUSD', name: 'Platine / USD (Platinum)', category: 'metal', pip: 0.1 },
+        { symbol: 'frxXPDUSD', name: 'Palladium / USD (Palladium)', category: 'metal', pip: 0.1 },
+        { symbol: 'OTC_SPC', name: 'S&P 500 (US500)', category: 'index', pip: 0.1 },
+        { symbol: 'OTC_NDX', name: 'Nasdaq 100 (US100)', category: 'index', pip: 0.1 },
+        { symbol: 'OTC_DJI', name: 'Dow Jones 30 (US30)', category: 'index', pip: 1 },
+        { symbol: 'OTC_FTSE', name: 'UK 100 (FTSE)', category: 'index', pip: 0.1 },
+        { symbol: 'OTC_GDAXI', name: 'DE 40 (DAX)', category: 'index', pip: 0.1 },
+        { symbol: 'OTC_FCHI', name: 'FR 40 (CAC 40)', category: 'index', pip: 0.1 },
+        { symbol: 'OTC_N225', name: 'JP 225 (Nikkei)', category: 'index', pip: 1 },
         { symbol: 'cryBTCUSD', name: 'Bitcoin / USD', category: 'crypto', pip: 1 },
         { symbol: 'cryETHUSD', name: 'Ethereum / USD', category: 'crypto', pip: 0.1 },
+        { symbol: 'crySOLUSD', name: 'Solana / USD', category: 'crypto', pip: 0.01 },
+        { symbol: 'cryXRPUSD', name: 'Ripple / USD', category: 'crypto', pip: 0.0001 },
+        { symbol: 'cryLTCUSD', name: 'Litecoin / USD', category: 'crypto', pip: 0.01 },
+        { symbol: 'R_10', name: 'Volatility 10 Index', category: 'synthetic', pip: 0.001 },
+        { symbol: 'R_25', name: 'Volatility 25 Index', category: 'synthetic', pip: 0.001 },
+        { symbol: 'R_50', name: 'Volatility 50 Index', category: 'synthetic', pip: 0.0001 },
+        { symbol: 'R_75', name: 'Volatility 75 Index', category: 'synthetic', pip: 0.01 },
+        { symbol: 'R_100', name: 'Volatility 100 Index', category: 'synthetic', pip: 0.01 },
+        { symbol: '1HZ10V', name: 'Volatility 10 (1s) Index', category: 'synthetic', pip: 0.01 },
+        { symbol: '1HZ25V', name: 'Volatility 25 (1s) Index', category: 'synthetic', pip: 0.01 },
+        { symbol: '1HZ50V', name: 'Volatility 50 (1s) Index', category: 'synthetic', pip: 0.01 },
+        { symbol: '1HZ75V', name: 'Volatility 75 (1s) Index', category: 'synthetic', pip: 0.01 },
+        { symbol: '1HZ100V', name: 'Volatility 100 (1s) Index', category: 'synthetic', pip: 0.01 },
+        { symbol: 'BOOM500', name: 'Boom 500 Index', category: 'synthetic', pip: 0.01 },
+        { symbol: 'BOOM1000', name: 'Boom 1000 Index', category: 'synthetic', pip: 0.01 },
+        { symbol: 'CRASH500', name: 'Crash 500 Index', category: 'synthetic', pip: 0.01 },
+        { symbol: 'CRASH1000', name: 'Crash 1000 Index', category: 'synthetic', pip: 0.01 },
+        { symbol: 'stpRNG', name: 'Step Index', category: 'synthetic', pip: 0.1 },
+        { symbol: 'JD10', name: 'Jump 10 Index', category: 'synthetic', pip: 0.01 },
+        { symbol: 'JD50', name: 'Jump 50 Index', category: 'synthetic', pip: 0.01 },
+        { symbol: 'JD100', name: 'Jump 100 Index', category: 'synthetic', pip: 0.01 },
       ],
     },
   ],
@@ -471,76 +499,27 @@ const Backtesting = () => {
     end: Math.floor(new Date(form.end_date + 'T23:59:59').getTime() / 1000),
   }), [form.start_date, form.end_date]);
 
+  const toolbarExtras = (
+    <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+      <GridPicker
+        icon={Coins} label="Lot" value={form.position_size} width="w-48"
+        options={LOTS.map((l) => ({ key: l, label: String(l), active: l === Number(form.position_size) }))}
+        onSelect={(l) => set('position_size', l)}
+      />
+      <PeriodPicker
+        startDate={form.start_date} endDate={form.end_date}
+        onChange={(s, e) => setForm((f) => ({ ...f, start_date: s, end_date: e }))}
+        onValidatePeriod={(s, e) => {
+          setForm((f) => ({ ...f, start_date: s, end_date: e }));
+          setJumpToStartSignal((n) => n + 1);
+        }}
+        isEn={isEn}
+      />
+    </div>
+  );
+
   return (
-    <div className="h-full w-full flex-1 min-h-0 flex flex-col overflow-hidden space-y-1 p-0 sm:p-1">
-      {/* ==================== BARRE DE CONFIGURATION COMPACTE & ORGANISÉE ==================== */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1 sm:gap-1.5 rounded-lg border bg-card/90 px-1.5 py-1 sm:px-2 sm:py-1.5 shadow-xs shrink-0" data-chart-toolbar>
-        {/* Ligne 1 sur mobile (avec espace réservé à gauche pour le bouton fixe ← Back / Retour) */}
-        <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 min-w-0 pl-[72px] sm:pl-24">
-          <div className="hidden md:flex items-center gap-1.5 pr-1.5 border-r border-border/60 shrink-0">
-            <BarChart3 className="h-4 w-4 text-primary" />
-            <span className="font-bold text-xs sm:text-sm tracking-tight">Backtesting</span>
-          </div>
-
-          <PairPicker symbols={symbols} symbol={form.symbol} onSelect={(s) => set('symbol', s)} isEn={isEn} />
-          <GridPicker
-            icon={BarChart3} label="TF" value={form.timeframe} width="w-48"
-            options={(meta?.timeframes || []).map((t) => ({ key: t.key, label: t.key, active: t.key === form.timeframe }))}
-            onSelect={(t) => set('timeframe', t)}
-          />
-          <GridPicker
-            icon={Coins} label="Lot" value={form.position_size} width="w-48"
-            options={LOTS.map((l) => ({ key: l, label: String(l), active: l === Number(form.position_size) }))}
-            onSelect={(l) => set('position_size', l)}
-          />
-
-          {/* Sur écran sm+, Période reste sur la même ligne principale */}
-          <div className="hidden sm:block">
-            <PeriodPicker
-              startDate={form.start_date} endDate={form.end_date}
-              onChange={(s, e) => setForm((f) => ({ ...f, start_date: s, end_date: e }))}
-              onValidatePeriod={(s, e) => {
-                setForm((f) => ({ ...f, start_date: s, end_date: e }));
-                setJumpToStartSignal((n) => n + 1);
-              }}
-              isEn={isEn}
-            />
-          </div>
-        </div>
-
-        {/* Ligne 2 sur mobile : Période + Solde Initial + Bouton Replay bien alignés sur une seule ligne */}
-        <div className="flex items-center justify-between sm:justify-end gap-1 sm:gap-2 shrink-0">
-          <div className="sm:hidden">
-            <PeriodPicker
-              startDate={form.start_date} endDate={form.end_date}
-              onChange={(s, e) => setForm((f) => ({ ...f, start_date: s, end_date: e }))}
-              onValidatePeriod={(s, e) => {
-                setForm((f) => ({ ...f, start_date: s, end_date: e }));
-                setJumpToStartSignal((n) => n + 1);
-              }}
-              isEn={isEn}
-            />
-          </div>
-
-          <div className="flex items-center gap-1 sm:gap-1.5 ml-auto sm:ml-0">
-            <div className="flex items-center gap-1 rounded-md border bg-muted/30 px-1.5 py-0.5 h-7 sm:h-8 text-[11px] sm:text-xs font-semibold tabular-nums">
-              <Wallet className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-primary shrink-0" />
-              <span className="text-muted-foreground text-[11px] hidden md:inline">{isEn ? 'Balance :' : 'Solde :'}</span>
-              <span>{fmtMoney(INITIAL_BALANCE)} $</span>
-            </div>
-
-            <Button
-              size="sm"
-              onClick={() => setReplaySignal((n) => n + 1)}
-              disabled={loading || !candles?.length}
-              className="h-7 sm:h-8 px-2.5 sm:px-3 gap-1 bg-gradient-to-r from-primary to-purple-600 hover:opacity-90 text-[11px] sm:text-xs font-semibold shadow-xs"
-            >
-              <Film className="h-3.5 w-3.5" /> <span>Replay</span>
-            </Button>
-          </div>
-        </div>
-      </div>
-
+    <div className="h-full w-full flex-1 min-h-0 flex flex-col overflow-hidden p-0 sm:p-1">
       {/* ==================== GRAPHIQUE / REPLAY MANUEL ==================== */}
       <ChartErrorBoundary>
         <ReplayChart
@@ -559,6 +538,7 @@ const Backtesting = () => {
           loading={loading}
           replaySignal={replaySignal}
           jumpToStartSignal={jumpToStartSignal}
+          toolbarExtras={toolbarExtras}
           error={error}
           onRetry={() => setReloadKey((k) => k + 1)}
         />

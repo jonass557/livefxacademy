@@ -660,7 +660,10 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           fullscreen={fullscreen}
           onToggleFullscreen={() => setFullscreen((f) => !f)}
           isBacktest={false}
-          onOpenTrade={onOpenTrade}
+          onOpenTrade={() => {
+            setFullscreen(false);
+            onOpenTrade?.();
+          }}
           currentPrice={lastRef.current?.close}
           tvSettings={tvSettings}
           onUpdateTvSettings={setTvSettings}

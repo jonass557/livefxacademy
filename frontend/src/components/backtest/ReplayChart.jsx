@@ -56,7 +56,7 @@ export default function ReplayChart({
   timeframe, timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H2', 'H4', 'H6', 'H8', 'D1'], onSelectTimeframe,
   periodBounds,
   pip = 0.0001, lot = 0.1, initialBalance = 10000,
-  loading = false, replaySignal = 0, jumpToStartSignal = 0, error = null, onRetry = null,
+  loading = false, replaySignal = 0, jumpToStartSignal = 0, toolbarExtras = null, error = null, onRetry = null,
 }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
@@ -1036,14 +1036,12 @@ export default function ReplayChart({
           currentPrice={cur?.close}
           tvSettings={tvSettings}
           onUpdateTvSettings={setTvSettings}
-          className={fullscreen ? 'pl-[74px] sm:pl-24' : ''}
+          className="pl-[74px] sm:pl-24"
         />
 
         {/* ==================== BARRE DE CONTRÔLE REPLAY (TOOLBAR COMPACTE & ORGANISÉE) ==================== */}
         <div
-          className={`flex flex-wrap items-center gap-1 sm:gap-1.5 rounded-lg border bg-card px-1.5 py-1 sm:p-1.5 shrink-0 ${
-            fullscreen ? 'pl-[74px] sm:pl-24' : ''
-          }`}
+          className="flex flex-wrap items-center gap-1 sm:gap-1.5 rounded-lg border bg-card px-1.5 py-1 sm:p-1.5 shrink-0"
           data-chart-toolbar
           data-replay-controls
         >
@@ -1173,6 +1171,18 @@ export default function ReplayChart({
                 <span className="text-xs font-mono font-bold text-primary">
                   {cur?.close ? cur.close.toFixed(digits) : '—'}
                 </span>
+              </div>
+
+              {/* Solde & Équité affichés lorsque l'utilisateur clique sur Trade */}
+              <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/40 px-2.5 py-2 text-xs font-mono">
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{isEnglish ? 'Balance' : 'Solde'}</div>
+                  <div className="font-bold text-foreground">{balance.toFixed(2)} $</div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{isEnglish ? 'Equity' : 'Équité'}</div>
+                  <div className={`font-bold ${equity >= initialBalance ? 'text-green-500' : 'text-red-500'}`}>{equity.toFixed(2)} $</div>
+                </div>
               </div>
 
               {/* Choix du type d'ordre */}
@@ -1375,16 +1385,18 @@ export default function ReplayChart({
             </Dropdown>
           )}
 
-          {/* Résumé Solde, Équité, Trades */}
+          {/* Lot, Période & Résumé Solde, Équité */}
+          {toolbarExtras}
+
           <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-mono ml-auto">
             <span className="hidden xl:inline text-muted-foreground">
               📅 {cur?.time ? fmtDateLong(cur.time) : '—'}
             </span>
-            <span className="border-l pl-1.5 border-border/50 hidden md:inline">
-              {isEnglish ? 'Balance:' : 'Solde:'} <b className="text-foreground">{balance.toFixed(2)} $</b>
+            <span className="border-l pl-1.5 border-border/50 whitespace-nowrap">
+              {isEnglish ? 'Balance:' : 'Solde :'} <b className="text-foreground">{balance.toFixed(2)} $</b>
             </span>
             <span className="sm:border-l sm:pl-1.5 border-border/50 whitespace-nowrap">
-              <span className="text-muted-foreground hidden xs:inline">{isEnglish ? 'Equity:' : 'Équité:'} </span>
+              <span className="text-muted-foreground hidden xs:inline">{isEnglish ? 'Equity:' : 'Équité :'} </span>
               <b className={equity >= initialBalance ? 'text-green-500' : 'text-red-500'}>{equity.toFixed(2)} $</b>
             </span>
           </div>

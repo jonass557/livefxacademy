@@ -509,16 +509,87 @@ export default function TradingViewNavbar({
     toast.success(isEn ? 'Idea shared with the community!' : 'Idée publiée dans la communauté !');
   };
 
+  const normalizeCategory = (cat, sym = '') => {
+    const c = String(cat || '').toUpperCase().trim();
+    const s = String(sym || '').toUpperCase();
+    if (c.includes('METAL') || s.includes('XAU') || s.includes('XAG') || s.includes('XPT') || s.includes('XPD')) return 'METAL';
+    if (c.includes('INDICE') || c.includes('INDEX') || c.includes('OTC_') || /^(US500|US100|US30|UK100|DE40|FR40|JP225)$/.test(s)) return 'INDEX';
+    if (c.includes('CRYPTO') || s.startsWith('CRY')) return 'CRYPTO';
+    if (c.includes('SYNTH') || /^(R_|1HZ|BOOM|CRASH|STPRNG|JD|WLDAUD|WLDEUR|WLDGBP|WLDUSD)/.test(s)) return 'SYNTHETIC';
+    return c || 'FOREX';
+  };
+
+  const FULL_MARKET_CATALOG = [
+    // Forex
+    { symbol: 'frxEURUSD', name: 'EUR / USD', category: 'FOREX' },
+    { symbol: 'frxGBPUSD', name: 'GBP / USD', category: 'FOREX' },
+    { symbol: 'frxUSDJPY', name: 'USD / JPY', category: 'FOREX' },
+    { symbol: 'frxUSDCHF', name: 'USD / CHF', category: 'FOREX' },
+    { symbol: 'frxAUDUSD', name: 'AUD / USD', category: 'FOREX' },
+    { symbol: 'frxUSDCAD', name: 'USD / CAD', category: 'FOREX' },
+    { symbol: 'frxNZDUSD', name: 'NZD / USD', category: 'FOREX' },
+    { symbol: 'frxEURGBP', name: 'EUR / GBP', category: 'FOREX' },
+    { symbol: 'frxEURJPY', name: 'EUR / JPY', category: 'FOREX' },
+    { symbol: 'frxGBPJPY', name: 'GBP / JPY', category: 'FOREX' },
+    { symbol: 'frxCADCHF', name: 'CAD / CHF', category: 'FOREX' },
+    // Metals
+    { symbol: 'frxXAUUSD', name: 'XAU / USD (Gold)', category: 'METAL' },
+    { symbol: 'frxXAGUSD', name: 'XAG / USD (Silver)', category: 'METAL' },
+    { symbol: 'frxXPTUSD', name: 'XPT / USD (Platinum)', category: 'METAL' },
+    { symbol: 'frxXPDUSD', name: 'XPD / USD (Palladium)', category: 'METAL' },
+    // Indices
+    { symbol: 'OTC_SPC', name: 'US 500 (S&P 500)', category: 'INDEX' },
+    { symbol: 'OTC_NDX', name: 'US 100 (Nasdaq)', category: 'INDEX' },
+    { symbol: 'OTC_DJI', name: 'US 30 (Wall Street)', category: 'INDEX' },
+    { symbol: 'OTC_FTSE', name: 'UK 100 (FTSE)', category: 'INDEX' },
+    { symbol: 'OTC_GDAXI', name: 'DE 40 (DAX)', category: 'INDEX' },
+    { symbol: 'OTC_FCHI', name: 'FR 40 (CAC 40)', category: 'INDEX' },
+    { symbol: 'OTC_N225', name: 'JP 225 (Nikkei)', category: 'INDEX' },
+    // Crypto
+    { symbol: 'cryBTCUSD', name: 'BTC / USD (Bitcoin)', category: 'CRYPTO' },
+    { symbol: 'cryETHUSD', name: 'ETH / USD (Ethereum)', category: 'CRYPTO' },
+    { symbol: 'crySOLUSD', name: 'SOL / USD (Solana)', category: 'CRYPTO' },
+    { symbol: 'cryXRPUSD', name: 'XRP / USD (Ripple)', category: 'CRYPTO' },
+    { symbol: 'cryLTCUSD', name: 'LTC / USD (Litecoin)', category: 'CRYPTO' },
+    // Synthetics
+    { symbol: 'R_10', name: 'Volatility 10 Index', category: 'SYNTHETIC' },
+    { symbol: 'R_25', name: 'Volatility 25 Index', category: 'SYNTHETIC' },
+    { symbol: 'R_50', name: 'Volatility 50 Index', category: 'SYNTHETIC' },
+    { symbol: 'R_75', name: 'Volatility 75 Index', category: 'SYNTHETIC' },
+    { symbol: 'R_100', name: 'Volatility 100 Index', category: 'SYNTHETIC' },
+    { symbol: '1HZ10V', name: 'Volatility 10 (1s) Index', category: 'SYNTHETIC' },
+    { symbol: '1HZ25V', name: 'Volatility 25 (1s) Index', category: 'SYNTHETIC' },
+    { symbol: '1HZ50V', name: 'Volatility 50 (1s) Index', category: 'SYNTHETIC' },
+    { symbol: '1HZ75V', name: 'Volatility 75 (1s) Index', category: 'SYNTHETIC' },
+    { symbol: '1HZ100V', name: 'Volatility 100 (1s) Index', category: 'SYNTHETIC' },
+    { symbol: 'BOOM500', name: 'Boom 500 Index', category: 'SYNTHETIC' },
+    { symbol: 'BOOM1000', name: 'Boom 1000 Index', category: 'SYNTHETIC' },
+    { symbol: 'CRASH500', name: 'Crash 500 Index', category: 'SYNTHETIC' },
+    { symbol: 'CRASH1000', name: 'Crash 1000 Index', category: 'SYNTHETIC' },
+    { symbol: 'stpRNG', name: 'Step Index', category: 'SYNTHETIC' },
+    { symbol: 'JD10', name: 'Jump 10 Index', category: 'SYNTHETIC' },
+    { symbol: 'JD50', name: 'Jump 50 Index', category: 'SYNTHETIC' },
+    { symbol: 'JD100', name: 'Jump 100 Index', category: 'SYNTHETIC' },
+  ];
+
   const normalizedSymbols = useMemo(() => {
-    if (Array.isArray(symbols) && symbols.length > 0) {
-      return symbols.map((s) => ({
+    const map = new Map();
+    const addItem = (s) => {
+      if (!s?.symbol) return;
+      const key = String(s.symbol).toUpperCase();
+      if (map.has(key)) return;
+      map.set(key, {
         symbol: s.symbol,
         short: String(s.name || s.symbol).replace(/\s*\/\s*/g, '').replace(/^frx/i, '').replace(/^cry/i, '').toUpperCase(),
         name: s.name || s.symbol,
-        category: String(s.category || 'FOREX').toUpperCase(),
-      }));
+        category: normalizeCategory(s.category, s.symbol),
+      });
+    };
+    if (Array.isArray(symbols)) {
+      symbols.forEach(addItem);
     }
-    return RECENT_COMPARE_SYMBOLS;
+    FULL_MARKET_CATALOG.forEach(addItem);
+    return Array.from(map.values());
   }, [symbols]);
 
   const techSummary = useMemo(() => computeTechnicalSummary(candles), [candles]);
@@ -1015,7 +1086,7 @@ export default function TradingViewNavbar({
 
             <div className="max-h-[60vh] overflow-y-auto divide-y divide-border/40">
               {/* Même paire proposée par différents fournisseurs comme sur TradingView */}
-              {(symbolQuery.trim() === '' || shortSymbol.includes(symbolQuery.toUpperCase())) && (
+              {(symbolCatFilter === 'ALL' && (symbolQuery.trim() === '' || shortSymbol.includes(symbolQuery.toUpperCase()))) && (
                 <>
                   <div className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/30">
                     {shortSymbol} — {isEn ? 'Available Providers' : 'Fournisseurs disponibles'}
@@ -1052,7 +1123,7 @@ export default function TradingViewNavbar({
               </div>
               {normalizedSymbols
                 .filter((s) => {
-                  if (symbolCatFilter !== 'ALL' && !s.category.includes(symbolCatFilter)) return false;
+                  if (symbolCatFilter !== 'ALL' && s.category !== symbolCatFilter) return false;
                   if (!symbolQuery.trim()) return true;
                   const q = symbolQuery.toLowerCase();
                   return s.short.toLowerCase().includes(q) || s.name.toLowerCase().includes(q);
