@@ -442,7 +442,7 @@ export default function TradingViewSidebar({
     <div
       ref={sidebarRef}
       data-chart-toolbar
-      className={`relative z-30 flex flex-col items-center w-9 sm:w-10 bg-card/95 border-r border-border/70 py-1.5 gap-0.5 select-none shrink-0 ${className}`}
+      className={`relative z-30 flex flex-col items-center w-11 sm:w-12 bg-card/95 border-r border-border/70 py-2 gap-1 select-none shrink-0 ${className}`}
     >
       {/* 1. Cross / Cursor */}
       <SidebarBtn
@@ -450,49 +450,49 @@ export default function TradingViewSidebar({
         onClick={() => setOpenMenu(openMenu === 'cursor' ? null : 'cursor')}
         title={isEn ? 'Cross / Cursor / Eraser' : 'Curseur / Gomme'}
       >
-        {overlayManager?.eraserMode ? <Eraser className="h-4 w-4 text-destructive" /> : cursorStyle === 'default' ? <MousePointer className="h-4 w-4" /> : <Crosshair className="h-4 w-4" />}
+        {overlayManager?.eraserMode ? <Eraser className="h-5 w-5 text-destructive" /> : cursorStyle === 'default' ? <MousePointer className="h-5 w-5" /> : <Crosshair className="h-5 w-5" />}
       </SidebarBtn>
 
       {/* 2. Trendline */}
       <SidebarBtn active={openMenu === 'trendline'} onClick={() => setOpenMenu(openMenu === 'trendline' ? null : 'trendline')} title="Trendline tools">
-        <Slash className="h-4 w-4" />
+        <Slash className="h-5 w-5" />
       </SidebarBtn>
 
       {/* 3. Fib Retracement & Gann */}
       <SidebarBtn active={openMenu === 'fib'} onClick={() => setOpenMenu(openMenu === 'fib' ? null : 'fib')} title="Gann and Fibonacci tools">
-        <AlignJustify className="h-4 w-4" />
+        <AlignJustify className="h-5 w-5" />
       </SidebarBtn>
 
       {/* 4. XABCD Pattern & Elliott */}
       <SidebarBtn active={openMenu === 'patterns'} onClick={() => setOpenMenu(openMenu === 'patterns' ? null : 'patterns')} title="Patterns & Elliott Waves">
-        <TrendingUp className="h-4 w-4" />
+        <TrendingUp className="h-5 w-5" />
       </SidebarBtn>
 
       {/* 5. Long / Short Position & Forecasting */}
       <SidebarBtn active={openMenu === 'forecast'} onClick={() => setOpenMenu(openMenu === 'forecast' ? null : 'forecast')} title="Long/Short Position & Forecasting">
-        <span className="text-[11px] font-extrabold leading-none border-y border-current px-0.5 py-0.5">L</span>
+        <span className="text-xs font-extrabold leading-none border-y-2 border-current px-0.5 py-0.5">L</span>
       </SidebarBtn>
 
       {/* 6. Brush & Shapes */}
       <SidebarBtn active={openMenu === 'brush'} onClick={() => setOpenMenu(openMenu === 'brush' ? null : 'brush')} title="Brushes, Arrows & Shapes">
-        <Paintbrush className="h-4 w-4" />
+        <Paintbrush className="h-5 w-5" />
       </SidebarBtn>
 
       {/* 7. Text & Annotations */}
       <SidebarBtn active={openMenu === 'text'} onClick={() => setOpenMenu(openMenu === 'text' ? null : 'text')} title="Text & Annotation tools">
-        <Type className="h-4 w-4" />
+        <Type className="h-5 w-5" />
       </SidebarBtn>
 
       {/* 8. Icons, Emojis & Stickers */}
       <SidebarBtn active={openMenu === 'icons'} onClick={() => setOpenMenu(openMenu === 'icons' ? null : 'icons')} title="Icons, Emojis & Stickers">
-        <Heart className="h-4 w-4" />
+        <Heart className="h-5 w-5" />
       </SidebarBtn>
 
-      <div className="w-5 h-px bg-border/70 my-0.5" />
+      <div className="w-6 h-px bg-border/70 my-0.5" />
 
       {/* 9. AI Range */}
       <SidebarBtn active={aiRangeActive} onClick={handleToggleAiRange} title="AI Range (Auto Support/Resistance)">
-        <Sparkles className={`h-4 w-4 ${aiRangeActive ? 'text-primary' : ''}`} />
+        <Sparkles className={`h-5 w-5 ${aiRangeActive ? 'text-primary' : ''}`} />
       </SidebarBtn>
 
       {/* 10. Measure */}
@@ -504,15 +504,15 @@ export default function TradingViewSidebar({
         }}
         title="Measure"
       >
-        <Ruler className="h-4 w-4" />
+        <Ruler className="h-5 w-5" />
       </SidebarBtn>
 
       {/* 11. Zoom In */}
       <SidebarBtn onClick={handleZoomIn} title="Zoom In">
-        <ZoomIn className="h-4 w-4" />
+        <ZoomIn className="h-5 w-5" />
       </SidebarBtn>
 
-      <div className="w-5 h-px bg-border/70 my-0.5" />
+      <div className="w-6 h-px bg-border/70 my-0.5" />
 
       {/* 12. Magnet */}
       <SidebarBtn
@@ -520,7 +520,7 @@ export default function TradingViewSidebar({
         onClick={() => setOpenMenu(openMenu === 'magnet' ? null : 'magnet')}
         title="Magnet Mode (Weak / Strong)"
       >
-        <Magnet className={`h-4 w-4 ${overlayManager?.magnetMode && overlayManager.magnetMode !== 'off' ? 'text-primary' : ''}`} />
+        <Magnet className={`h-5 w-5 ${overlayManager?.magnetMode && overlayManager.magnetMode !== 'off' ? 'text-primary' : ''}`} />
       </SidebarBtn>
 
       {/* 13. Keep Drawing */}
@@ -534,8 +534,8 @@ export default function TradingViewSidebar({
         title="Stay in Drawing Mode (Keep drawing)"
       >
         <div className="relative">
-          <Paintbrush className="h-3.5 w-3.5" />
-          <Lock className="h-2.5 w-2.5 absolute -bottom-1 -right-1" />
+          <Paintbrush className="h-4 w-4" />
+          <Lock className="h-3 w-3 absolute -bottom-1 -right-1" />
         </div>
       </SidebarBtn>
 
@@ -545,7 +545,7 @@ export default function TradingViewSidebar({
         onClick={() => setOpenMenu(openMenu === 'lock' ? null : 'lock')}
         title="Lock All Drawings & Indicators"
       >
-        {overlayManager?.drawingsLocked ? <Lock className="h-4 w-4 text-amber-500" /> : <Unlock className="h-4 w-4" />}
+        {overlayManager?.drawingsLocked ? <Lock className="h-5 w-5 text-amber-500" /> : <Unlock className="h-5 w-5" />}
       </SidebarBtn>
 
       {/* 15. Hide All Drawings */}
@@ -554,10 +554,10 @@ export default function TradingViewSidebar({
         onClick={() => setOpenMenu(openMenu === 'hide' ? null : 'hide')}
         title="Hide Drawings / Indicators / Positions"
       >
-        {overlayManager?.drawingsHidden ? <EyeOff className="h-4 w-4 text-amber-500" /> : <Eye className="h-4 w-4" />}
+        {overlayManager?.drawingsHidden ? <EyeOff className="h-5 w-5 text-amber-500" /> : <Eye className="h-5 w-5" />}
       </SidebarBtn>
 
-      <div className="w-5 h-px bg-border/70 my-0.5" />
+      <div className="w-6 h-px bg-border/70 my-0.5" />
 
       {/* 16. Remove */}
       <SidebarBtn
@@ -565,7 +565,7 @@ export default function TradingViewSidebar({
         onClick={() => setOpenMenu(openMenu === 'remove' ? null : 'remove')}
         title="Remove Drawings & Indicators"
       >
-        <Trash2 className="h-4 w-4" />
+        <Trash2 className="h-5 w-5" />
       </SidebarBtn>
 
       {/* ==================== POPOVERS DES SOUS-MENUS ==================== */}
@@ -573,7 +573,7 @@ export default function TradingViewSidebar({
       {SIDEBAR_GROUPS.map((grp) => openMenu === grp.id && (
         <div
           key={grp.id}
-          className="absolute left-10 top-1 z-[110] w-60 max-h-[76vh] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
+          className="absolute left-12 sm:left-13 top-1 z-[110] w-60 max-h-[76vh] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
           onClick={(e) => e.stopPropagation()}
         >
           {grp.sections.map((sec, sIdx) => (
@@ -919,14 +919,14 @@ function SidebarBtn({ active, onClick, title, children }) {
       type="button"
       onClick={onClick}
       title={title}
-      className={`group relative flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-md transition-colors cursor-pointer ${
+      className={`group relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg transition-colors cursor-pointer ${
         active
           ? 'bg-foreground text-background shadow-xs'
           : 'text-foreground/80 hover:bg-muted hover:text-foreground'
       }`}
     >
       {children}
-      <ChevronRight className="h-2 w-2 opacity-40 group-hover:opacity-90 absolute bottom-0.5 right-0.5" />
+      <ChevronRight className="h-2.5 w-2.5 opacity-40 group-hover:opacity-90 absolute bottom-0.5 right-0.5" />
     </button>
   );
 }

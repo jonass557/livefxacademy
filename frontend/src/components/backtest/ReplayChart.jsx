@@ -1037,14 +1037,8 @@ export default function ReplayChart({
           tvSettings={tvSettings}
           onUpdateTvSettings={setTvSettings}
           className="pl-[74px] sm:pl-24"
-        />
-
-        {/* ==================== BARRE DE CONTRÔLE REPLAY (TOOLBAR COMPACTE & ORGANISÉE) ==================== */}
-        <div
-          className="flex flex-wrap items-center gap-1 sm:gap-1.5 rounded-lg border bg-card px-1.5 py-1 sm:p-1.5 shrink-0"
-          data-chart-toolbar
-          data-replay-controls
-        >
+          replayControls={
+            <>
           {/* 1. Bouton CUT (Couper) : revient immédiatement à Cut / Couper après la coupe */}
           <Button
             size="sm"
@@ -1400,7 +1394,9 @@ export default function ReplayChart({
               <b className={equity >= initialBalance ? 'text-green-500' : 'text-red-500'}>{equity.toFixed(2)} $</b>
             </span>
           </div>
-        </div>
+            </>
+          }
+        />
 
         {/* Message d'aide si Coupe activée */}
         {isCutting && (

@@ -313,23 +313,23 @@ export function TradingViewRightBar({
       {/* Bande verticale d'icônes droite façon TradingView */}
       <div
         data-chart-toolbar
-        className="hidden sm:flex flex-col items-center w-9 bg-card/95 border-l border-border/70 py-1.5 gap-1.5 select-none shrink-0"
+        className="hidden sm:flex flex-col items-center w-11 sm:w-12 bg-card/95 border-l border-border/70 py-2 gap-1.5 select-none shrink-0"
       >
         <button
           type="button"
           onClick={() => setDrawer(drawer === 'watchlist' ? null : 'watchlist')}
-          className={`flex items-center justify-center w-7 h-7 rounded-md transition-colors cursor-pointer ${drawer === 'watchlist' ? 'bg-foreground text-background' : 'text-foreground/80 hover:bg-muted'}`}
+          className={`flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer ${drawer === 'watchlist' ? 'bg-foreground text-background' : 'text-foreground/80 hover:bg-muted'}`}
           title={isEn ? 'Watchlist' : 'Liste de suivi'}
         >
-          <Bookmark className="h-4 w-4" />
+          <Bookmark className="h-5 w-5" />
         </button>
         <button
           type="button"
           onClick={() => setDrawer(drawer === 'alerts' ? null : 'alerts')}
-          className={`relative flex items-center justify-center w-7 h-7 rounded-md transition-colors cursor-pointer ${drawer === 'alerts' ? 'bg-foreground text-background' : 'text-foreground/80 hover:bg-muted'}`}
+          className={`relative flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer ${drawer === 'alerts' ? 'bg-foreground text-background' : 'text-foreground/80 hover:bg-muted'}`}
           title={isEn ? 'Alerts' : 'Alertes'}
         >
-          <Bell className="h-4 w-4" />
+          <Bell className="h-5 w-5" />
           {activeAlerts.length > 0 && (
             <span className="absolute -top-0.5 -right-0.5 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold leading-tight">
               {activeAlerts.length}
@@ -339,62 +339,62 @@ export function TradingViewRightBar({
         <button
           type="button"
           onClick={() => setDrawer(drawer === 'objects' ? null : 'objects')}
-          className={`flex items-center justify-center w-7 h-7 rounded-md transition-colors cursor-pointer ${drawer === 'objects' ? 'bg-foreground text-background' : 'text-foreground/80 hover:bg-muted'}`}
+          className={`flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer ${drawer === 'objects' ? 'bg-foreground text-background' : 'text-foreground/80 hover:bg-muted'}`}
           title={isEn ? 'Object Tree' : 'Arborescence des objets'}
         >
-          <Layers className="h-4 w-4" />
+          <Layers className="h-5 w-5" />
         </button>
 
-        <div className="w-5 h-px bg-border/70 my-0.5" />
+        <div className="w-6 h-px bg-border/70 my-0.5" />
 
         <button
           type="button"
           onClick={() => toast.info(isEn ? 'AI Screener ready' : 'Screener prêt')}
-          className="flex items-center justify-center w-7 h-7 rounded-md text-foreground/75 hover:bg-muted cursor-pointer"
+          className="flex items-center justify-center w-9 h-9 rounded-lg text-foreground/75 hover:bg-muted cursor-pointer"
           title="Screener"
         >
-          <Sparkles className="h-4 w-4" />
+          <Sparkles className="h-5 w-5" />
         </button>
         <button
           type="button"
           onClick={() => setDrawer(drawer === 'watchlist' ? null : 'watchlist')}
-          className="flex items-center justify-center w-7 h-7 rounded-md text-foreground/75 hover:bg-muted cursor-pointer"
+          className="flex items-center justify-center w-9 h-9 rounded-lg text-foreground/75 hover:bg-muted cursor-pointer"
           title="Calendar"
         >
-          <Calendar className="h-4 w-4" />
+          <Calendar className="h-5 w-5" />
         </button>
         <button
           type="button"
           onClick={() => toast.info(isEn ? 'Market News feed active' : 'Flux d’actualités actif')}
-          className="flex items-center justify-center w-7 h-7 rounded-md text-foreground/75 hover:bg-muted cursor-pointer"
+          className="flex items-center justify-center w-9 h-9 rounded-lg text-foreground/75 hover:bg-muted cursor-pointer"
           title="News"
         >
-          <Newspaper className="h-4 w-4" />
+          <Newspaper className="h-5 w-5" />
         </button>
         <button
           type="button"
           onClick={() => toast.info(isEn ? 'Community chat' : 'Chat communautaire')}
-          className="flex items-center justify-center w-7 h-7 rounded-md text-foreground/75 hover:bg-muted cursor-pointer"
+          className="flex items-center justify-center w-9 h-9 rounded-lg text-foreground/75 hover:bg-muted cursor-pointer"
           title="Chat"
         >
-          <MessageSquare className="h-4 w-4" />
+          <MessageSquare className="h-5 w-5" />
         </button>
         <div className="flex-1" />
         <button
           type="button"
           onClick={() => setDrawer(null)}
-          className="flex items-center justify-center w-7 h-7 rounded-md text-foreground/75 hover:bg-muted cursor-pointer"
+          className="flex items-center justify-center w-9 h-9 rounded-lg text-foreground/75 hover:bg-muted cursor-pointer"
           title="Apps"
         >
-          <LayoutGrid className="h-4 w-4" />
+          <LayoutGrid className="h-5 w-5" />
         </button>
         <button
           type="button"
           onClick={() => toast.info('LiveFX Trading Terminal (TradingView UI)')}
-          className="flex items-center justify-center w-7 h-7 rounded-md text-foreground/75 hover:bg-muted cursor-pointer"
+          className="flex items-center justify-center w-9 h-9 rounded-lg text-foreground/75 hover:bg-muted cursor-pointer"
           title="Help"
         >
-          <HelpCircle className="h-4 w-4" />
+          <HelpCircle className="h-5 w-5" />
         </button>
       </div>
     </div>

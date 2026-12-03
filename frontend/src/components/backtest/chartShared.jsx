@@ -2869,39 +2869,53 @@ export function ChartStyleButton({ onClick, className = '' }) {
 // Menu déroulant générique robuste (tactile, mobile, PC) avec fermeture au clic extérieur et alignement intelligent dans l'écran.
 export function Dropdown({ trigger, open, setOpen, children, align = 'left', width = 'w-56' }) {
   const ref = React.useRef(null);
-  const [autoAlignRight, setAutoAlignRight] = React.useState(align === 'right');
+  const menuRef = React.useRef(null);
+  const [coords, setCoords] = React.useState({ top: 48, left: 8, alignRight: align === 'right', right: 8 });
 
   React.useEffect(() => {
     if (!open) return;
-    if (align === 'right') {
-      setAutoAlignRight(true);
-    } else if (ref.current && typeof window !== 'undefined') {
+    const updatePos = () => {
+      if (!ref.current || typeof window === 'undefined') return;
       const rect = ref.current.getBoundingClientRect();
-      setAutoAlignRight(rect.left > window.innerWidth * 0.48);
-    }
+      const isRight = align === 'right' || rect.left > window.innerWidth * 0.55;
+      setCoords({
+        top: Math.min(rect.bottom + 6, window.innerHeight - 120),
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 260)),
+        right: Math.max(8, window.innerWidth - rect.right),
+        alignRight: isRight,
+      });
+    };
+    updatePos();
     const onDown = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) {
-        setOpen(false);
-      }
+      if (ref.current?.contains(e.target) || menuRef.current?.contains(e.target)) return;
+      setOpen(false);
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('mousedown', onDown);
     document.addEventListener('touchstart', onDown);
+    window.addEventListener('resize', updatePos);
     return () => {
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('touchstart', onDown);
+      window.removeEventListener('resize', updatePos);
     };
   }, [open, setOpen, align]);
 
   return (
-    <div ref={ref} className="relative inline-block" data-chart-dropdown-wrapper>
+    <div ref={ref} className="relative inline-block shrink-0" data-chart-dropdown-wrapper>
       <div onClick={(e) => e.stopPropagation()}>{trigger}</div>
       {open && (
         <div
+          ref={menuRef}
           data-chart-dropdown
           onPointerDown={(e) => e.stopPropagation()}
-          className={`absolute top-full mt-1.5 z-[80] max-w-[calc(100vw-1rem)] max-h-[80vh] overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-2xl ${width} ${autoAlignRight ? 'right-0' : 'left-0'}`}
+          style={{
+            position: 'fixed',
+            top: `${coords.top}px`,
+            ...(coords.alignRight ? { right: `${coords.right}px` } : { left: `${coords.left}px` }),
+          }}
+          className={`z-[120] max-w-[calc(100vw-1rem)] max-h-[80vh] overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-2xl ${width}`}
         >
           {children}
         </div>
