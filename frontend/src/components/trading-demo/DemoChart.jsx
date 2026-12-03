@@ -20,6 +20,11 @@ import {
 } from '../backtest/chartShared';
 import TradingViewNavbar, { getStoredTvSettings } from '../backtest/TradingViewNavbar';
 import TradingViewSidebar from '../backtest/TradingViewSidebar';
+import {
+  TradingViewStatusLine,
+  TradingViewBottomBar,
+  TradingViewRightBar,
+} from '../backtest/TradingViewChartOverlays';
 import { demoApi, DEMO_TIMEFRAMES, generateClientFallbackCandles } from '../../lib/demoApi';
 import { useLanguageStore } from '../../store/languageStore';
 import { useRealtimeQuote } from '../../hooks/useMarketSocket';
@@ -662,13 +667,6 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           className="pl-24 sm:pl-28"
         />
 
-        {/* Barre secondaire compacte : Outils de dessin, Zoom et Compte à rebours */}
-        <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 flex-shrink-0 pl-24 sm:pl-28 pr-1 py-0.5" data-chart-toolbar>
-          <DrawToolsMenu chartRef={chartRef} overlayManager={overlayManager} />
-          <ChartZoomControls chartRef={chartRef} />
-          {tvSettings.countdownToBarClose !== false && <CandleCountdownBadge timeframe={timeframe} />}
-        </div>
-
         <div className="flex flex-1 min-h-[300px] w-full overflow-hidden">
           <TradingViewSidebar
             chartRef={chartRef}
@@ -679,9 +677,19 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           />
           <div
             className="relative flex-1 min-h-[300px] w-full rounded-none border-0 overflow-hidden transition-colors"
-            style={{ backgroundColor: chartColors?.bgColor || undefined }}
+            style={{ backgroundColor: chartColors?.bgColor || '#ffffff' }}
             data-chart-container
           >
+            <TradingViewStatusLine
+              symbolName={symbolName || symbol}
+              timeframe={timeframe}
+              source="Deriv"
+              currentCandle={lastRef.current}
+              digits={digits}
+              onBuy={() => onOpenTrade?.()}
+              onSell={() => onOpenTrade?.()}
+              showBuySell={tvSettings.statusBuySellButtons !== false}
+            />
           <ChartStyleSettingsModal
             open={styleModalOpen}
             onClose={() => setStyleModalOpen(false)}
@@ -797,7 +805,17 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             }}
           />
         </div>
+          <TradingViewRightBar
+            symbols={symbols}
+            symbol={symbol}
+            onSelectSymbol={onSelectSymbol}
+            alertsManager={alertsManager}
+            onOpenAlertModal={() => handleAddAlert(lastRef.current?.close)}
+            activeIndicators={activeIndicators}
+            overlayManager={overlayManager}
+          />
         </div>
+        <TradingViewBottomBar chartRef={chartRef} containerRef={containerRef} />
       </div>
     </ChartErrorBoundary>
   );

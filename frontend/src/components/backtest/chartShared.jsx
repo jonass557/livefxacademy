@@ -76,7 +76,7 @@ export const getChartLatestPrice = (symbol) => {
 
 // ---- Constantes et Thèmes (façon MT4 / MT5 & TradingView) ----
 
-export const CHART_STYLE_STORAGE_KEY = 'livefx_chart_custom_styles_v2';
+export const CHART_STYLE_STORAGE_KEY = 'livefx_chart_custom_styles_v3';
 
 export const DEFAULT_CHART_PRESETS = {
   tradingview_dark: {
@@ -170,10 +170,10 @@ export function getStoredChartStyles() {
     const raw = typeof window !== 'undefined' ? localStorage.getItem(CHART_STYLE_STORAGE_KEY) : null;
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_CHART_PRESETS.tradingview_dark, ...parsed };
+      return { ...DEFAULT_CHART_PRESETS.tradingview_light, ...parsed };
     }
   } catch (_) {}
-  return { ...DEFAULT_CHART_PRESETS.tradingview_dark };
+  return { ...DEFAULT_CHART_PRESETS.tradingview_light };
 }
 
 export function saveStoredChartStyles(styles) {
@@ -206,7 +206,7 @@ export function hexToRgba(color, alpha = 0.2) {
 }
 
 export function buildKLineStyles(settings = {}) {
-  const s = { ...DEFAULT_CHART_PRESETS.tradingview_dark, ...settings };
+  const s = { ...DEFAULT_CHART_PRESETS.tradingview_light, ...settings };
   return {
     grid: {
       horizontal: { color: s.gridColor || 'rgba(148,163,184,0.1)' },
@@ -2664,7 +2664,7 @@ export function useChartStyles(chartRef) {
   };
 
   const resetDefault = () => {
-    applyStyles({ ...DEFAULT_CHART_PRESETS.tradingview_dark });
+    applyStyles({ ...DEFAULT_CHART_PRESETS.tradingview_light });
   };
 
   return {

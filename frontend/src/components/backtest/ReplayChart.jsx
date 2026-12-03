@@ -15,6 +15,11 @@ import {
 } from './chartShared';
 import TradingViewNavbar, { getStoredTvSettings } from './TradingViewNavbar';
 import TradingViewSidebar from './TradingViewSidebar';
+import {
+  TradingViewStatusLine,
+  TradingViewBottomBar,
+  TradingViewRightBar,
+} from './TradingViewChartOverlays';
 import { useLanguageStore } from '../../store/languageStore';
 import {
   Play, Pause, RotateCcw, SkipForward, SkipBack, Film, Eye, Loader2,
@@ -1370,16 +1375,6 @@ export default function ReplayChart({
             </Dropdown>
           )}
 
-          {/* Contrôles du graphique + Équité regroupés proprement */}
-          <ChartZoomControls chartRef={chartRef} />
-          <DrawToolsMenu chartRef={chartRef} overlayManager={overlayManager} />
-          <IndicatorsMenu chartRef={chartRef} active={activeIndicators} setActive={setActiveIndicators} panesRef={indicatorPanesRef} />
-          <ChartAlertsMenu alertsManager={alertsManager} currentPrice={cur?.close} symbol={symbolName} isEnglish={isEnglish} />
-          <ChartStyleButton onClick={() => setStyleModalOpen(true)} />
-          <Button size="sm" variant="outline" onClick={() => setFullscreen((f) => !f)} title={fullscreen ? (isEnglish ? 'Exit fullscreen (Esc)' : 'Quitter le plein écran (Échap)') : (isEnglish ? 'Fullscreen' : 'Plein écran')} className="h-7 w-7 sm:h-8 sm:w-8 p-0">
-            {fullscreen ? <Minimize2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <Maximize2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
-          </Button>
-
           {/* Résumé Solde, Équité, Trades */}
           <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-mono ml-auto">
             <span className="hidden xl:inline text-muted-foreground">
@@ -1483,24 +1478,18 @@ export default function ReplayChart({
             />
           )}
 
-          {/* En-tête flottant du graphique */}
-          <div className="pointer-events-none absolute left-1 top-1 z-20 flex items-center gap-2 rounded-md bg-background/90 backdrop-blur-sm border px-2 py-1 shadow-sm sm:left-2 sm:top-2">
-            <div>
-              <p className="text-[10px] font-semibold text-primary sm:text-xs leading-none mb-0.5">
-                {symbolName} <span className="text-foreground">{timeframe}</span>
-              </p>
-              {cur && typeof cur.close === 'number' && typeof cur.open === 'number' && (
-                <p className="text-[9px] tabular-nums text-muted-foreground sm:text-[11px] leading-tight">
-                  O {cur.open.toFixed(digits)} H {(cur.high ?? cur.open).toFixed(digits)} L {(cur.low ?? cur.close).toFixed(digits)}{' '}
-                  <span className={cur.close >= cur.open ? 'text-emerald-500 font-semibold' : 'text-red-500 font-semibold'}>
-                    C {cur.close.toFixed(digits)}
-                  </span>
-                </p>
-              )}
-            </div>
-            <div className="h-6 w-px bg-border mx-0.5 hidden xs:block" />
-            <CandleCountdownBadge timeframe={timeframe} referenceTime={cur?.time ? cur.time * 1000 : null} />
-          </div>
+          {/* En-tête flottant TradingView (Status Line + Boutons Buy/Sell + Spread) */}
+          <TradingViewStatusLine
+            symbolName={symbolName}
+            timeframe={timeframe}
+            source="Deriv"
+            currentCandle={cur}
+            digits={digits}
+            pip={pip}
+            onBuy={() => handleOpenMarket('buy')}
+            onSell={() => handleOpenMarket('sell')}
+            showBuySell={tvSettings.statusBuySellButtons !== false}
+          />
 
           <div
             ref={containerRef}
@@ -1553,7 +1542,20 @@ export default function ReplayChart({
             }}
           />
         </div>
+          <TradingViewRightBar
+            symbols={symbols}
+            symbol={symbol || symbolName}
+            onSelectSymbol={onSelectSymbol}
+            alertsManager={alertsManager}
+            onOpenAlertModal={() => {
+              setAlertTargetPrice(cur?.close ? String(cur.close) : '');
+              setAlertModalOpen(true);
+            }}
+            activeIndicators={activeIndicators}
+            overlayManager={overlayManager}
+          />
         </div>
+        <TradingViewBottomBar chartRef={chartRef} containerRef={containerRef} />
       </div>
     </ChartErrorBoundary>
   );
