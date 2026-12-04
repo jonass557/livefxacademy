@@ -14,6 +14,7 @@ import { registerOverlay, registerIndicator, IndicatorSeries } from 'klinecharts
 const assetUrl = (url) => url ? (url.startsWith('http') ? url : `${API_URL}${url}`) : '';
 import { Button } from '../ui/button';
 import PositionToolbar from './PositionToolbar';
+import FibToolbar from './FibToolbar';
 import {
   AlignLeft, AlignCenter, AlignRight, Bold,
   Slash, PenLine, MoveUpRight, Minus, SeparatorVertical, Tag,
@@ -950,71 +951,130 @@ export function ensureCustomOverlaysAndIndicators() {
     },
   });
 
-  // 2b. Retracement Fibonacci ICT / OTE (exactement conforme à la capture : 0, 0.5, 0.62, 0.705, 0.79, 1 + diagonale pointillée)
+  // 2b. Retracement Fibonacci ICT / OTE + configuration dynamique complète TradingView
   registerOverlay({
     name: 'fibonacciLine',
     totalStep: 3,
     needDefaultPointFigure: false,
-    createPointFigures: ({ coordinates, overlay }) => {
+    createPointFigures: ({ coordinates, overlay, bounding }) => {
       if (!coordinates || coordinates.length < 1) return [];
+      const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
+      if (ext.hidden) return [];
+
       const p1 = coordinates[0];
       const p2 = coordinates[1] || { x: p1.x + 110, y: p1.y - 90 };
-      const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
-      const baseLineSize = Number(overlay?.styles?.line?.size) || 1.8;
+      const baseLineSize = Number(ext.lineWidth) || Number(overlay?.styles?.line?.size) || 2;
       const lineSize = Math.max(0.8, baseLineSize * toolScale);
       const fontSize = Math.max(7, Math.round((Number(ext.fontSize) || 12) * toolScale));
 
-      const leftX = Math.min(p1.x, p2.x);
-      const rightX = Math.max(leftX + 36, Math.max(p1.x, p2.x));
+      const rawLeftX = Math.min(p1.x, p2.x);
+      const rawRightX = Math.max(rawLeftX + 36, Math.max(p1.x, p2.x));
+      const extendMode = ext.extendMode || 'none';
+      const drawLeftX = (extendMode === 'left' || extendMode === 'both') ? 0 : rawLeftX;
+      const drawRightX = (extendMode === 'right' || extendMode === 'both') ? Math.max(rawRightX, bounding?.width || 2400) : rawRightX;
 
-      const FIB_LEVELS = [
-        { level: 0,     label: '0',     color: '#f23645' },
-        { level: 0.5,   label: '0.5',   color: '#22ab94' },
-        { level: 0.62,  label: '0.62',  color: '#00897b' },
-        { level: 0.705, label: '0.705', color: '#2962ff' },
-        { level: 0.79,  label: '0.79',  color: '#00bcd4' },
-        { level: 1,     label: '1',     color: '#787b86' },
+      const DEFAULT_FIB_LEVELS = [
+        { level: 0, enabled: true, color: '#f23645' },
+        { level: 0.236, enabled: false, color: '#f77c80' },
+        { level: 0.382, enabled: false, color: '#ffb74d' },
+        { level: 0.5, enabled: true, color: '#22ab94' },
+        { level: 0.62, enabled: true, color: '#00897b' },
+        { level: 0.705, enabled: true, color: '#2962ff' },
+        { level: 0.79, enabled: true, color: '#00bcd4' },
+        { level: 1, enabled: true, color: '#787b86' },
       ];
+      const levels = Array.isArray(ext.levels) && ext.levels.length > 0
+        ? ext.levels.filter((l) => l.enabled !== false)
+        : DEFAULT_FIB_LEVELS.filter((l) => l.enabled);
 
-      const figures = [
-        // Ligne diagonale pointillée grise reliant le point 1 (niveau 1) au point 2 (niveau 0)
-        {
+      const useOneColor = Boolean(ext.useOneColor && ext.lineColor);
+      const showTrendLine = ext.showTrendLine !== false;
+      const trendLineColor = ext.trendLineColor || '#787b86';
+      const trendLineStyle = ext.trendLineStyle || 'dashed';
+      const levelsLineStyle = ext.levelsLineStyle || 'solid';
+      const isReverse = Boolean(ext.reverse);
+      const showPrices = Boolean(ext.showPrices);
+      const showLevels = ext.showLevels !== false;
+      const levelsFormat = ext.levelsFormat || 'Values';
+      const labelsAlignH = ext.labelsAlignH || 'Right';
+      const labelsAlignV = ext.labelsAlignV || 'Middle';
+      const showBackground = Boolean(ext.showBackground);
+      const bgOpacity = ext.bgOpacity !== undefined ? Number(ext.bgOpacity) : 0.14;
+
+      const figures = [];
+      if (showTrendLine) {
+        figures.push({
           type: 'line',
           attrs: { coordinates: [p1, p2] },
           styles: {
-            color: '#787b86',
+            color: trendLineColor,
             size: Math.max(1, 1.5 * toolScale),
-            style: 'dashed',
-            dashedValue: [6, 5],
+            style: trendLineStyle,
+            dashedValue: trendLineStyle === 'dashed' ? [6, 5] : undefined,
           },
-        },
-      ];
+        });
+      }
 
-      FIB_LEVELS.forEach((item) => {
-        const y = p2.y + (p1.y - p2.y) * item.level;
-        // Ligne horizontale bornée entre leftX et rightX
+      const p1Val = Number(overlay.points?.[0]?.value ?? 0);
+      const p2Val = Number(overlay.points?.[1]?.value ?? 0);
+
+      const computedLevels = levels
+        .map((item) => {
+          const lvl = Number(item.level);
+          const ratio = isReverse ? (1 - lvl) : lvl;
+          const y = p2.y + (p1.y - p2.y) * ratio;
+          const priceAtLevel = p2Val + (p1Val - p2Val) * ratio;
+          const color = useOneColor ? ext.lineColor : (item.color || '#2962ff');
+          return { ...item, lvl, y, priceAtLevel, color };
+        })
+        .sort((a, b) => a.y - b.y);
+
+      if (showBackground && computedLevels.length >= 2) {
+        for (let i = 0; i < computedLevels.length - 1; i++) {
+          const top = computedLevels[i];
+          const bot = computedLevels[i + 1];
+          figures.push({
+            type: 'polygon',
+            attrs: {
+              coordinates: [
+                { x: drawLeftX, y: top.y },
+                { x: drawRightX, y: top.y },
+                { x: drawRightX, y: bot.y },
+                { x: drawLeftX, y: bot.y },
+              ],
+            },
+            styles: {
+              style: 'fill',
+              color: hexToRgba(bot.color, bgOpacity),
+            },
+            ignoreEvent: true,
+          });
+        }
+      }
+
+      computedLevels.forEach((item) => {
         figures.push({
           type: 'line',
           attrs: {
             coordinates: [
-              { x: leftX, y },
-              { x: rightX, y },
+              { x: drawLeftX, y: item.y },
+              { x: drawRightX, y: item.y },
             ],
           },
           styles: {
             color: item.color,
             size: lineSize,
-            style: 'solid',
+            style: levelsLineStyle,
+            dashedValue: levelsLineStyle === 'dashed' ? [6, 4] : undefined,
           },
         });
-        // Couloir tactile invisible sur chaque niveau pour faciliter la sélection/déplacement
         figures.push({
           type: 'line',
           attrs: {
             coordinates: [
-              { x: leftX, y },
-              { x: rightX, y },
+              { x: drawLeftX, y: item.y },
+              { x: drawRightX, y: item.y },
             ],
           },
           styles: {
@@ -1023,31 +1083,41 @@ export function ensureCustomOverlaysAndIndicators() {
             style: 'solid',
           },
         });
-        // Libellé du niveau à droite de la ligne dans la même couleur
-        figures.push({
-          type: 'text',
-          attrs: {
-            x: rightX + 8,
-            y,
-            text: item.label,
-            align: 'left',
-            baseline: 'middle',
-          },
-          styles: {
-            color: item.color,
-            size: fontSize,
-            weight: 'normal',
-            family: 'sans-serif',
-            backgroundColor: 'transparent',
-            borderColor: 'transparent',
-            borderSize: 0,
-            paddingLeft: 0,
-            paddingRight: 0,
-            paddingTop: 0,
-            paddingBottom: 0,
-          },
-          ignoreEvent: true,
-        });
+
+        if (showLevels || showPrices) {
+          const lvlText = showLevels
+            ? (levelsFormat === 'Percent' ? `${(item.lvl * 100).toFixed(1)}%` : String(item.lvl))
+            : '';
+          const priceText = showPrices && p1Val ? `(${item.priceAtLevel.toFixed(p1Val > 50 ? 2 : 5)})` : '';
+          const fullText = [lvlText, priceText].filter(Boolean).join(' ');
+          const textX = labelsAlignH === 'Left' ? drawLeftX + 6 : labelsAlignH === 'Center' ? (drawLeftX + drawRightX) / 2 : (extendMode === 'right' || extendMode === 'both' ? rawRightX + 8 : drawRightX + 8);
+          const align = labelsAlignH === 'Center' ? 'center' : 'left';
+          const textY = labelsAlignV === 'Top' ? item.y - 8 : labelsAlignV === 'Bottom' ? item.y + 10 : item.y;
+          figures.push({
+            type: 'text',
+            attrs: {
+              x: textX,
+              y: textY,
+              text: fullText,
+              align,
+              baseline: 'middle',
+            },
+            styles: {
+              color: item.color,
+              size: fontSize,
+              weight: 'normal',
+              family: 'sans-serif',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderSize: 0,
+              paddingLeft: 0,
+              paddingRight: 0,
+              paddingTop: 0,
+              paddingBottom: 0,
+            },
+            ignoreEvent: true,
+          });
+        }
       });
 
       // Poignées d'étirement sur p1 et p2 (visibles uniquement quand l'outil est sélectionné)
@@ -5301,6 +5371,17 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
         onDelete={onDelete}
         onDeselect={onDeselect}
         onCreateLimitOrder={onCreateLimitOrder}
+        onAddAlert={onAddAlert}
+      />
+    );
+  }
+  if (overlay.name === 'fibonacciLine') {
+    return (
+      <FibToolbar
+        overlay={overlay}
+        chartRef={chartRef}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
         onAddAlert={onAddAlert}
       />
     );
