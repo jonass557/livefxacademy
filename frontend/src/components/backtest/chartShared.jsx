@@ -15,6 +15,7 @@ const assetUrl = (url) => url ? (url.startsWith('http') ? url : `${API_URL}${url
 import { Button } from '../ui/button';
 import PositionToolbar from './PositionToolbar';
 import FibToolbar from './FibToolbar';
+import RectToolbar from './RectToolbar';
 import {
   AlignLeft, AlignCenter, AlignRight, Bold,
   Slash, PenLine, MoveUpRight, Minus, SeparatorVertical, Tag,
@@ -840,24 +841,38 @@ export function ensureCustomOverlaysAndIndicators() {
     name: 'rect',
     totalStep: 3,
     needDefaultPointFigure: false,
-    createPointFigures: ({ coordinates, overlay }) => {
+    createPointFigures: ({ coordinates, overlay, bounding }) => {
       if (!coordinates || coordinates.length < 1) return [];
+      const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
+      if (ext.hidden) return [];
+
       const a = coordinates[0];
       const b = coordinates[1] || { x: a.x + 80, y: a.y + 45 };
-      const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
 
-      const strokeColor = overlay?.styles?.polygon?.borderColor || overlay?.styles?.rect?.borderColor || overlay?.styles?.line?.color || '#3b82f6';
-      const strokeSize = (overlay?.styles?.polygon?.borderSize || overlay?.styles?.rect?.borderSize || overlay?.styles?.line?.size || 1.5) * toolScale;
-      const strokeStyle = overlay?.styles?.polygon?.borderStyle || overlay?.styles?.rect?.borderStyle || overlay?.styles?.line?.style || 'solid';
-      const dashedValue = overlay?.styles?.polygon?.borderDashedValue || overlay?.styles?.rect?.borderDashedValue || (strokeStyle === 'dashed' ? [6, 4] : undefined);
-      const fillColor = overlay?.styles?.polygon?.color || overlay?.styles?.rect?.color || hexToRgba(strokeColor, 0.18);
+      const baseBorderColor = ext.borderColor || overlay?.styles?.polygon?.borderColor || overlay?.styles?.rect?.borderColor || overlay?.styles?.line?.color || '#7e57c2';
+      const borderOpacity = ext.borderOpacity !== undefined ? Number(ext.borderOpacity) : 1;
+      const strokeColor = hexToRgba(baseBorderColor, borderOpacity);
+      const strokeSize = (Number(ext.lineWidth) || overlay?.styles?.polygon?.borderSize || overlay?.styles?.rect?.borderSize || overlay?.styles?.line?.size || 1.5) * toolScale;
+      const rawLineStyle = ext.lineStyle || overlay?.styles?.polygon?.borderStyle || overlay?.styles?.rect?.borderStyle || overlay?.styles?.line?.style || 'solid';
+      const strokeStyle = rawLineStyle === 'solid' ? 'solid' : 'dashed';
+      const dashedValue = rawLineStyle === 'dotted' ? [2, 3] : rawLineStyle === 'dashed' ? [6, 4] : undefined;
 
-      const minX = Math.min(a.x, b.x);
-      const maxX = Math.max(a.x, b.x);
+      const showBg = ext.showBackground !== false;
+      const baseBgColor = ext.bgColor || baseBorderColor;
+      const bgOpacity = ext.bgOpacity !== undefined ? Number(ext.bgOpacity) : 0.20;
+      const fillColor = showBg
+        ? (ext.bgColor || ext.bgOpacity !== undefined ? hexToRgba(baseBgColor, bgOpacity) : (overlay?.styles?.polygon?.color || overlay?.styles?.rect?.color || hexToRgba(baseBorderColor, 0.20)))
+        : 'transparent';
+
+      const extendMode = ext.extendMode || 'none';
+      const rawMinX = Math.min(a.x, b.x);
+      const rawMaxX = Math.max(a.x, b.x);
+      const minX = (extendMode === 'left' || extendMode === 'both') ? 0 : rawMinX;
+      const maxX = (extendMode === 'right' || extendMode === 'both') ? Math.max(rawMaxX, bounding?.width || 2400) : rawMaxX;
       const minY = Math.min(a.y, b.y);
       const maxY = Math.max(a.y, b.y);
-      const midX = (minX + maxX) / 2;
+      const midX = (rawMinX + rawMaxX) / 2;
       const midY = (minY + maxY) / 2;
 
       const figures = [
@@ -865,7 +880,7 @@ export function ensureCustomOverlaysAndIndicators() {
           type: 'polygon',
           attrs: { coordinates: [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }] },
           styles: {
-            style: 'stroke_fill',
+            style: showBg ? 'stroke_fill' : 'stroke',
             color: fillColor,
             borderColor: strokeColor,
             borderSize: strokeSize,
@@ -875,16 +890,33 @@ export function ensureCustomOverlaysAndIndicators() {
         },
       ];
 
+      if (ext.showMiddleLine) {
+        const mColor = ext.middleLineColor || '#ba68c8';
+        const mStyle = ext.middleLineStyle || 'dashed';
+        figures.push({
+          type: 'line',
+          attrs: { coordinates: [{ x: minX, y: midY }, { x: maxX, y: midY }] },
+          styles: {
+            color: mColor,
+            size: Math.max(1, strokeSize),
+            style: mStyle === 'solid' ? 'solid' : 'dashed',
+            dashedValue: mStyle === 'dotted' ? [2, 3] : mStyle === 'dashed' ? [6, 4] : undefined,
+          },
+          ignoreEvent: true,
+        });
+      }
+
       if (ext.text) {
         const txt = String(ext.text || '');
         if (txt.trim()) {
           const hAlign = String(ext.align || 'center').toLowerCase();
           const vAlign = String(ext.vAlign || ext.verticalAlign || 'middle').toLowerCase();
-          const fontSize = Math.max(6, Math.round((Number(ext.fontSize) || 13) * toolScale));
+          const fontSize = Math.max(6, Math.round((Number(ext.fontSize) || 14) * toolScale));
           const isBold = ext.bold !== false;
           const isItalic = Boolean(ext.italic);
           const weightStr = isItalic && isBold ? 'italic bold' : isItalic ? 'italic' : isBold ? 'bold' : 'normal';
-          const textColor = ext.textColor || ext.color || strokeColor || '#ffffff';
+          const baseTxtColor = ext.textColor || ext.color || baseBorderColor || '#ffffff';
+          const textColor = hexToRgba(baseTxtColor, ext.textOpacity !== undefined ? Number(ext.textOpacity) : 1);
 
           let tx = midX;
           if (hAlign === 'left') tx = minX + 10;
@@ -5378,6 +5410,17 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
   if (overlay.name === 'fibonacciLine') {
     return (
       <FibToolbar
+        overlay={overlay}
+        chartRef={chartRef}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+        onAddAlert={onAddAlert}
+      />
+    );
+  }
+  if (overlay.name === 'rect') {
+    return (
+      <RectToolbar
         overlay={overlay}
         chartRef={chartRef}
         onDelete={onDelete}
