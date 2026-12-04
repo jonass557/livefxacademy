@@ -3199,10 +3199,12 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
   const magnetModeRef = useRef('off');
   const keepDrawingRef = useRef(false);
   const eraserModeRef = useRef(false);
+  const selectedOverlayRef = useRef(null);
   const lastToolRef = useRef(null);
   useEffect(() => { magnetModeRef.current = magnetMode; }, [magnetMode]);
   useEffect(() => { keepDrawingRef.current = keepDrawing; }, [keepDrawing]);
   useEffect(() => { eraserModeRef.current = eraserMode; }, [eraserMode]);
+  useEffect(() => { selectedOverlayRef.current = selectedOverlay; }, [selectedOverlay]);
 
   const targetSymbol = options?.symbol || 'GLOBAL';
   const getStorageKey = useCallback(() => {
@@ -3679,21 +3681,21 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
 
     // Recherche si le doigt/curseur (x, y) touche une poignée d'étirement d'un outil existant
     const findHitHandle = (chart, x, y, isTouch) => {
-      const hitRadius = isTouch ? 28 : 14;
-      const edgeTolerance = isTouch ? 18 : 10;
+      const hitRadius = isTouch ? 32 : 18;
+      const edgeTolerance = isTouch ? 20 : 12;
 
-      // Poignées d'étirement actives uniquement sur l'outil actuellement sélectionné (clic sur l'outil d'abord pour faire apparaître ses poignées)
-      if (!selectedOverlay?.id) return null;
-      const candidateIds = [selectedOverlay.id];
+      const curSelId = selectedOverlayRef.current?.id;
+      const otherIds = Array.from(activeOverlayIdsRef.current).reverse().filter((id) => id !== curSelId);
+      const candidateIds = curSelId ? [curSelId, ...otherIds] : otherIds;
 
       for (const id of candidateIds) {
         const ov = chart.getOverlayById?.(id);
-        if (!ov || !Array.isArray(ov.points) || ov.points.length === 0) continue;
+        if (!ov || ov.lock || ov.extendData?.hidden || !Array.isArray(ov.points) || ov.points.length === 0) continue;
         const coords = ptsToPx(chart, ov.points);
         if (!coords.length) continue;
 
-        // CAS 1 : Rectangle & Boîte de Gann -> 8 poignées (4 coins + Haut, Bas, Gauche, Droite)
-        if ((ov.name === 'rect' || ov.name === 'gannBox') && coords.length >= 2) {
+        // CAS 1 : Rectangle, Boîte de Gann & Fibonacci (4 coins + 4 bords)
+        if ((ov.name === 'rect' || ov.name === 'gannBox' || ov.name === 'fibonacciLine') && coords.length >= 2) {
           const [c0, c1] = coords;
           if (!c0 || !c1 || c0.x == null || c1.x == null) continue;
           const idxMinX = c0.x <= c1.x ? 0 : 1;
@@ -3732,8 +3734,8 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             return { overlay: ov, type: 'rect_handle', handle: best };
           }
 
-          // Aussi permettre d'étirer directement en tirant l'un des 4 bords (Haut, Bas, Gauche, Droite)
-          if (x >= minX && x <= maxX) {
+          // Permettre aussi d'étirer directement en tirant l'un des 4 bords (Haut, Bas, Gauche, Droite)
+          if (x >= minX - edgeTolerance && x <= maxX + edgeTolerance) {
             if (Math.abs(y - minY) <= edgeTolerance) {
               return { overlay: ov, type: 'rect_handle', handle: { kind: 'n', idxX: null, idxY: idxMinY } };
             }
@@ -3741,7 +3743,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
               return { overlay: ov, type: 'rect_handle', handle: { kind: 's', idxX: null, idxY: idxMaxY } };
             }
           }
-          if (y >= minY && y <= maxY) {
+          if (y >= minY - edgeTolerance && y <= maxY + edgeTolerance) {
             if (Math.abs(x - minX) <= edgeTolerance) {
               return { overlay: ov, type: 'rect_handle', handle: { kind: 'w', idxX: idxMinX, idxY: null } };
             }
@@ -3752,7 +3754,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           continue;
         }
 
-        // CAS 2 : Position Long & Position Short -> poignées TP, SL, Entrée gauche, Largeur droite
+        // CAS 2 : Position Long & Position Short -> poignées TP, SL, Entrée gauche, Largeur droite & bords verticaux
         if ((ov.name === 'positionLong' || ov.name === 'positionShort') && coords.length >= 2) {
           const cEntry = coords[0];
           const cTp = coords[1];
@@ -3760,6 +3762,8 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           const left = Math.min(cEntry.x, cTp.x, cSl.x);
           const right = Math.max(left + 80, cEntry.x, cTp.x, cSl.x);
           const midX = (left + right) / 2;
+          const topY = Math.min(cEntry.y, cTp.y, cSl.y);
+          const botY = Math.max(cEntry.y, cTp.y, cSl.y);
 
           const posHandles = [
             { kind: 'tp_right', hx: right, hy: cTp.y },
@@ -3785,7 +3789,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             return { overlay: ov, type: 'pos_handle', handle: best };
           }
           // Bord horizontal TP ou SL
-          if (x >= left - 8 && x <= right + 8) {
+          if (x >= left - edgeTolerance && x <= right + edgeTolerance) {
             if (Math.abs(y - cTp.y) <= edgeTolerance) {
               return { overlay: ov, type: 'pos_handle', handle: { kind: 'tp_mid' } };
             }
@@ -3793,10 +3797,19 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
               return { overlay: ov, type: 'pos_handle', handle: { kind: 'sl_mid' } };
             }
           }
+          // Bord vertical gauche ou droit (pour étirer la largeur facilement)
+          if (y >= topY - edgeTolerance && y <= botY + edgeTolerance) {
+            if (Math.abs(x - right) <= edgeTolerance) {
+              return { overlay: ov, type: 'pos_handle', handle: { kind: 'entry_right' } };
+            }
+            if (Math.abs(x - left) <= edgeTolerance) {
+              return { overlay: ov, type: 'pos_handle', handle: { kind: 'entry_left_x' } };
+            }
+          }
           continue;
         }
 
-        // CAS 3 : Tous les autres outils (Fibonacci, Segment, Demi-droites, Flèches, Path, Elliott...)
+        // CAS 3 : Tous les autres outils (Segment, Demi-droites, Flèches, Path, Elliott...)
         let bestIdx = -1;
         let bestDist = hitRadius;
         for (let i = 0; i < coords.length; i++) {
@@ -3957,12 +3970,12 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         return;
       }
       if (hitBodyOv) {
-        if (selectedOverlay?.id !== hitBodyOv.id) {
+        if (selectedOverlayRef.current?.id !== hitBodyOv.id) {
           setActiveSelectedOverlayId(hitBodyOv.id);
           setSelectedOverlay(hitBodyOv);
           try { chart.adjustPaneViewport?.(false, true, true, true, true); } catch (_) {}
         }
-      } else if (selectedOverlay) {
+      } else if (selectedOverlayRef.current) {
         setActiveSelectedOverlayId(null);
         setSelectedOverlay(null);
         try { chart.adjustPaneViewport?.(false, true, true, true, true); } catch (_) {}
@@ -3972,11 +3985,30 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     const handleMove = (clientX, clientY, preventDef) => {
       const chart = chartRef?.current;
       const info = touchDragInfoRef.current;
-      if (!chart || !info) return;
-
       const rect = container.getBoundingClientRect();
-      const curX = Math.max(4, Math.min(rect.width - 70, clientX - rect.left));
-      const curY = Math.max(6, Math.min(rect.height - 24, clientY - rect.top));
+      if (!chart) return;
+
+      // Feedback curseur au survol d'une poignée quand aucun drag n'est en cours
+      if (!info) {
+        const hx = clientX - rect.left;
+        const hy = clientY - rect.top;
+        if (hx >= 0 && hy >= 0 && hx <= rect.width && hy <= rect.height) {
+          const hoverHit = findHitHandle(chart, hx, hy, false);
+          if (hoverHit) {
+            const k = hoverHit.handle?.kind || '';
+            container.style.cursor =
+              k === 'n' || k === 's' || k === 'tp_mid' || k === 'sl_mid' ? 'ns-resize' :
+              k === 'e' || k === 'w' || k === 'entry_right' || k === 'entry_left_x' ? 'ew-resize' :
+              'grab';
+          } else {
+            container.style.cursor = 'crosshair';
+          }
+        }
+        return;
+      }
+
+      const curX = Math.max(4, Math.min(rect.width - 68, clientX - rect.left));
+      const curY = Math.max(6, Math.min(rect.height - 22, clientY - rect.top));
 
       if (info.mode === 'create_2pt') {
         const dist = Math.hypot(clientX - info.startX, clientY - info.startY);
@@ -3986,8 +4018,8 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           const pt2 = pxToPt(chart, curX, curY);
           if (pt2) {
             const finalPt2 = info.toolName === 'horizontalRayLine'
-              ? { ...pt2, value: info.pt1.value }
-              : pt2;
+              ? { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: info.pt1.value }
+              : { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: pt2.value };
             try {
               chart.overrideOverlay?.({
                 id: info.overlayId,
@@ -4005,15 +4037,15 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         if (dist > 6) {
           info.hasDragged = true;
           preventDef?.();
-          const ptCur = pxToPt(chart, Math.max(curX, (clientX - rect.left)), curY);
+          const ptCur = pxToPt(chart, Math.max(curX, Math.min(rect.width - 68, clientX - rect.left)), curY);
           if (ptCur && ptCur.value != null) {
             const entryVal = info.pt1.value;
             const delta = Math.abs(ptCur.value - entryVal);
             if (delta > 0) {
               const tpVal = info.isLong ? entryVal + delta : entryVal - delta;
               const slVal = info.isLong ? entryVal - delta * 0.6 : entryVal + delta * 0.6;
-              const endTs = ptCur.timestamp ?? info.defaultTp.timestamp;
-              const endIdx = ptCur.dataIndex ?? info.defaultTp.dataIndex;
+              const endTs = ptCur.timestamp;
+              const endIdx = ptCur.dataIndex != null ? ptCur.dataIndex : info.defaultTp.dataIndex;
               try {
                 chart.overrideOverlay?.({
                   id: info.overlayId,
@@ -4044,7 +4076,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         if (hit.type === 'rect_handle') {
           const { idxX, idxY } = hit.handle;
           if (idxX != null && nextPoints[idxX]) {
-            if (ptCur.timestamp != null) nextPoints[idxX].timestamp = ptCur.timestamp;
+            nextPoints[idxX].timestamp = ptCur.timestamp;
             if (ptCur.dataIndex != null) nextPoints[idxX].dataIndex = ptCur.dataIndex;
           }
           if (idxY != null && nextPoints[idxY]) {
@@ -4052,39 +4084,49 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           }
         } else if (hit.type === 'pos_handle') {
           const kind = hit.handle.kind;
+          if (!nextPoints[2] && nextPoints[0] && nextPoints[1]) {
+            nextPoints[2] = {
+              timestamp: nextPoints[1].timestamp,
+              dataIndex: nextPoints[1].dataIndex,
+              value: nextPoints[0].value - (nextPoints[1].value - nextPoints[0].value) * 0.55,
+            };
+          }
           if (kind.startsWith('tp') && nextPoints[1]) {
             nextPoints[1].value = ptCur.value;
             if (kind === 'tp_right') {
-              if (ptCur.timestamp != null) {
-                nextPoints[1].timestamp = ptCur.timestamp;
-                if (nextPoints[2]) nextPoints[2].timestamp = ptCur.timestamp;
-              }
+              nextPoints[1].timestamp = ptCur.timestamp;
+              if (nextPoints[2]) nextPoints[2].timestamp = ptCur.timestamp;
               if (ptCur.dataIndex != null) {
                 nextPoints[1].dataIndex = ptCur.dataIndex;
                 if (nextPoints[2]) nextPoints[2].dataIndex = ptCur.dataIndex;
               }
+            } else if (kind === 'tp_left' && nextPoints[0]) {
+              nextPoints[0].timestamp = ptCur.timestamp;
+              if (ptCur.dataIndex != null) nextPoints[0].dataIndex = ptCur.dataIndex;
             }
           } else if (kind.startsWith('sl') && nextPoints[2]) {
             nextPoints[2].value = ptCur.value;
             if (kind === 'sl_right') {
-              if (ptCur.timestamp != null) {
-                nextPoints[1].timestamp = ptCur.timestamp;
-                nextPoints[2].timestamp = ptCur.timestamp;
-              }
+              if (nextPoints[1]) nextPoints[1].timestamp = ptCur.timestamp;
+              nextPoints[2].timestamp = ptCur.timestamp;
               if (ptCur.dataIndex != null) {
-                nextPoints[1].dataIndex = ptCur.dataIndex;
+                if (nextPoints[1]) nextPoints[1].dataIndex = ptCur.dataIndex;
                 nextPoints[2].dataIndex = ptCur.dataIndex;
               }
+            } else if (kind === 'sl_left' && nextPoints[0]) {
+              nextPoints[0].timestamp = ptCur.timestamp;
+              if (ptCur.dataIndex != null) nextPoints[0].dataIndex = ptCur.dataIndex;
             }
           } else if (kind === 'entry_left' && nextPoints[0]) {
             nextPoints[0].value = ptCur.value;
-            if (ptCur.timestamp != null) nextPoints[0].timestamp = ptCur.timestamp;
+            nextPoints[0].timestamp = ptCur.timestamp;
+            if (ptCur.dataIndex != null) nextPoints[0].dataIndex = ptCur.dataIndex;
+          } else if (kind === 'entry_left_x' && nextPoints[0]) {
+            nextPoints[0].timestamp = ptCur.timestamp;
             if (ptCur.dataIndex != null) nextPoints[0].dataIndex = ptCur.dataIndex;
           } else if (kind === 'entry_right') {
-            if (ptCur.timestamp != null) {
-              if (nextPoints[1]) nextPoints[1].timestamp = ptCur.timestamp;
-              if (nextPoints[2]) nextPoints[2].timestamp = ptCur.timestamp;
-            }
+            if (nextPoints[1]) nextPoints[1].timestamp = ptCur.timestamp;
+            if (nextPoints[2]) nextPoints[2].timestamp = ptCur.timestamp;
             if (ptCur.dataIndex != null) {
               if (nextPoints[1]) nextPoints[1].dataIndex = ptCur.dataIndex;
               if (nextPoints[2]) nextPoints[2].dataIndex = ptCur.dataIndex;
@@ -4096,10 +4138,15 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             if (ov.name === 'horizontalRayLine') {
               nextPoints[0].value = ptCur.value;
               if (nextPoints[1]) nextPoints[1].value = ptCur.value;
-              if (ptCur.timestamp != null) nextPoints[idx].timestamp = ptCur.timestamp;
+              nextPoints[idx].timestamp = ptCur.timestamp;
               if (ptCur.dataIndex != null) nextPoints[idx].dataIndex = ptCur.dataIndex;
             } else {
-              nextPoints[idx] = { ...nextPoints[idx], ...ptCur };
+              nextPoints[idx] = {
+                ...nextPoints[idx],
+                timestamp: ptCur.timestamp,
+                ...(ptCur.dataIndex != null ? { dataIndex: ptCur.dataIndex } : {}),
+                value: ptCur.value,
+              };
             }
           }
         }
@@ -4115,7 +4162,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       }
     };
 
-    const handleEnd = () => {
+    const handleEnd = (rawEvent) => {
       const chart = chartRef?.current;
       if (chart) {
         try {
@@ -4124,11 +4171,15 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         } catch (_) {}
       }
       if (touchDragInfoRef.current) {
+        rawEvent?.stopPropagation?.();
         const info = touchDragInfoRef.current;
         touchDragInfoRef.current = null;
         const ov = chart?.getOverlayById?.(info.overlayId);
         if (ov) setSelectedOverlay(ov);
         setTimeout(() => saveDrawings(), 60);
+      } else if (selectedOverlayRef.current) {
+        // Si l'utilisateur a déplacé tout le corps via KLineCharts, sauvegarder après relâchement
+        setTimeout(() => saveDrawings(), 80);
       }
     };
 
@@ -4146,8 +4197,8 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         });
       }
     };
-    const onTouchEnd = () => {
-      handleEnd();
+    const onTouchEnd = (e) => {
+      handleEnd(e);
     };
 
     const onMouseDown = (e) => {
@@ -4156,12 +4207,13 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       }
     };
     const onMouseMove = (e) => {
-      if (touchDragInfoRef.current) {
-        handleMove(e.clientX, e.clientY, () => e.preventDefault());
-      }
+      handleMove(e.clientX, e.clientY, () => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
     };
-    const onMouseUp = () => {
-      handleEnd();
+    const onMouseUp = (e) => {
+      handleEnd(e);
     };
 
     container.addEventListener('touchstart', onTouchStart, { capture: true, passive: false });
@@ -4181,7 +4233,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       window.removeEventListener('mousemove', onMouseMove, { capture: true });
       window.removeEventListener('mouseup', onMouseUp, { capture: true });
     };
-  }, [containerRef, chartRef, saveDrawings, selectedOverlay, options?.alertsManager]);
+  }, [containerRef, chartRef, saveDrawings, options?.alertsManager]);
 
   const applyDrawingSnapshot = useCallback((jsonStr) => {
     const chart = chartRef?.current;
