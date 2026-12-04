@@ -2,6 +2,7 @@ const { User, Trainer, SubscriptionPlan, PaymentTransaction, BrandingSettings } 
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
+const { notifyAdmins } = require('../utils/mailer');
 
 const registerSchema = z.object({
   email: z.string().trim().email(),
@@ -129,6 +130,33 @@ exports.register = async (req, res) => {
     if (role === 'trainer') {
       await Trainer.create({ user_id: newUser._id });
     }
+
+    // Notification email immédiate à l'email professionnel (Reply-To = email du nouvel inscrit pour répondre directement depuis BlueMail)
+    setImmediate(() => {
+      const safeName = String(newUser.full_name || '').replace(/[<>&]/g, '');
+      const safeEmail = String(newUser.email || '').replace(/[<>&]/g, '');
+      const safePhone = String(newUser.phone || 'Non renseigné').replace(/[<>&]/g, '');
+      const roleLabel = newUser.role === 'trainer' ? 'Formateur' : (newUser.role === 'admin' ? 'Administrateur' : 'Élève / Client');
+      notifyAdmins({
+        subject: `🆕 Nouvel inscrit sur LivefxTrading : ${safeName}`,
+        title: 'Nouvelle inscription sur la plateforme',
+        replyTo: `"${safeName}" <${newUser.email}>`,
+        html: `
+          <p>Un nouvel utilisateur vient de s'inscrire sur <strong>LivefxTrading</strong> :</p>
+          <ul style="background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:14px 20px;list-style:none;">
+            <li><strong>Nom complet :</strong> ${safeName}</li>
+            <li><strong>Email :</strong> <a href="mailto:${safeEmail}">${safeEmail}</a></li>
+            <li><strong>Téléphone :</strong> ${safePhone}</li>
+            <li><strong>Rôle :</strong> ${roleLabel}</li>
+            <li><strong>Plan :</strong> ${subscriptionPlanName || 'Standard'}</li>
+            <li><strong>Date :</strong> ${new Date().toLocaleString('fr-FR')}</li>
+          </ul>
+          <p style="margin-top:16px;">
+            💡 <strong>Astuce BlueMail :</strong> Cliquez directement sur <strong>Répondre (Reply)</strong> à cet email pour envoyer un message de bienvenue à <strong>${safeEmail}</strong>.
+          </p>
+        `,
+      }).catch(() => {});
+    });
 
     res.status(201).json({
       id: newUser._id,

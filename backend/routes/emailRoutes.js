@@ -8,14 +8,23 @@ const adminOnly = [authenticateToken, requireRole(['admin'])];
 
 // Configure email transporter
 const createTransporter = () => {
+  if (process.env.SMTP_USER && process.env.SMTP_PASS) {
+    const port = parseInt(process.env.SMTP_PORT, 10) || 587;
+    return nodemailer.createTransport({
+      host: process.env.SMTP_HOST || 'mail.livefx-trading.com',
+      port,
+      secure: port === 465,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS
+      },
+      tls: { rejectUnauthorized: false }
+    });
+  }
   return nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: parseInt(process.env.SMTP_PORT) || 587,
-    secure: false,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS
-    }
+    sendmail: true,
+    newline: 'unix',
+    path: '/usr/sbin/sendmail',
   });
 };
 
@@ -90,8 +99,8 @@ router.post('/send', adminOnly, async (req, res) => {
       return res.status(400).json({ message: 'Aucun destinataire sélectionné' });
     }
 
-    // Check SMTP configuration
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    // Check SMTP configuration (autoriser sendmail natif sur Linux cPanel)
+    if ((!process.env.SMTP_USER || !process.env.SMTP_PASS) && process.platform !== 'linux') {
       await EmailLog.create({
         admin_id: adminId,
         recipients_count: emailList.length,
@@ -117,7 +126,7 @@ router.post('/send', adminOnly, async (req, res) => {
     for (const recipient of emailList) {
       try {
         await transporter.sendMail({
-          from: `"LivefxTrading" <${process.env.SMTP_USER}>`,
+          from: `"LivefxTrading" <${process.env.SMTP_FROM || process.env.SMTP_USER || 'contact@livefx-trading.com'}>`,
           to: recipient.email,
           subject: subject,
           html: `

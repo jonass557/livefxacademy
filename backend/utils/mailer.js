@@ -48,7 +48,7 @@ const wrap = (title, contentHtml) => `
  * @param {string} title - heading shown inside the email body
  * @param {string} html - inner HTML content
  */
-async function sendMail({ to, bcc, subject, title, html }) {
+async function sendMail({ to, bcc, replyTo, subject, title, html }) {
   try {
     const recipients = Array.isArray(to) ? to.filter(Boolean) : (to ? [to] : []);
     const bccRecipients = Array.isArray(bcc) ? bcc.filter(Boolean) : (bcc ? [bcc] : []);
@@ -63,6 +63,7 @@ async function sendMail({ to, bcc, subject, title, html }) {
       subject,
       html: wrap(title || subject, html)
     };
+    if (replyTo) mailOptions.replyTo = replyTo;
     if (recipients.length > 0) mailOptions.to = recipients.join(',');
     else mailOptions.to = fromEmail;
     if (bccRecipients.length > 0) mailOptions.bcc = bccRecipients;
@@ -94,12 +95,17 @@ async function sendMail({ to, bcc, subject, title, html }) {
   }
 }
 
-/** Send a branded email to all admins. */
-async function notifyAdmins({ subject, title, html }) {
+/** Send a branded email to all admins + configured ADMIN_NOTIFY_EMAIL / SMTP_USER. */
+async function notifyAdmins({ subject, title, html, replyTo }) {
   try {
+    const envRecipients = String(process.env.ADMIN_NOTIFY_EMAIL || process.env.SMTP_USER || 'contact@livefx-trading.com')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
     const admins = await User.find({ role: 'admin', email: { $ne: null, $ne: '' } }).select('email');
-    const emails = admins.map(a => a.email).filter(Boolean);
-    return await sendMail({ to: emails, subject, title, html });
+    const dbEmails = admins.map(a => a.email).filter(Boolean);
+    const emails = Array.from(new Set([...envRecipients, ...dbEmails]));
+    return await sendMail({ to: emails, replyTo, subject, title, html });
   } catch (err) {
     console.error('[mailer] Erreur notifyAdmins:', err.message);
     return false;
