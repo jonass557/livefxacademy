@@ -1483,6 +1483,26 @@ export default function ReplayChart({
               chartRef={chartRef}
               onDelete={overlayManager.deleteSelected}
               onDeselect={() => overlayManager.setSelectedOverlay(null)}
+              onCreateLimitOrder={({ side, entryPrice: ep, tpPrice: tp, slPrice: sl, lot: oLot }) => {
+                const newOrder = {
+                  id: Date.now(),
+                  type: side,
+                  price: Number(ep),
+                  lot: Number(oLot) > 0 ? Number(oLot) : (lot || 0.1),
+                  sl: sl ? Number(sl) : null,
+                  tp: tp ? Number(tp) : null,
+                  createdAtTime: cur?.time || Date.now() / 1000,
+                };
+                const nextPending = [...pendingOrdersRef.current, newOrder];
+                pendingOrdersRef.current = nextPending;
+                setPendingOrders(nextPending);
+                syncTradingOverlays();
+                toast.success(`${side.replace('_', ' ').toUpperCase()} @ ${Number(ep).toFixed(digits)}`);
+              }}
+              onAddAlert={(price) => {
+                setAlertTargetPrice(price ? String(price) : (cur?.close ? String(cur.close) : ''));
+                setAlertModalOpen(true);
+              }}
             />
           )}
 

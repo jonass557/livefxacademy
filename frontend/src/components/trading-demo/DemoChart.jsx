@@ -709,6 +709,11 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
               chartRef={chartRef}
               onDelete={overlayManager.deleteSelected}
               onDeselect={() => overlayManager.setSelectedOverlay(null)}
+              onCreateLimitOrder={({ side, entryPrice: ep, tpPrice: tp, slPrice: sl }) => {
+                toast.success(`${side === 'buy_limit' ? 'Buy Limit' : 'Sell Limit'} @ ${Number(ep).toFixed(digits)} | SL ${Number(sl).toFixed(digits)} | TP ${Number(tp).toFixed(digits)}`);
+                onOpenTrade?.();
+              }}
+              onAddAlert={(price) => handleAddAlert(price)}
             />
           )}
 

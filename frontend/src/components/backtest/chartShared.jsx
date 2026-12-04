@@ -13,6 +13,7 @@ import { registerOverlay, registerIndicator, IndicatorSeries } from 'klinecharts
 
 const assetUrl = (url) => url ? (url.startsWith('http') ? url : `${API_URL}${url}`) : '';
 import { Button } from '../ui/button';
+import PositionToolbar from './PositionToolbar';
 import {
   AlignLeft, AlignCenter, AlignRight, Bold,
   Slash, PenLine, MoveUpRight, Minus, SeparatorVertical, Tag,
@@ -1354,8 +1355,17 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       const midX = (left + right) / 2;
 
       const ext = overlay.extendData || {};
+      if (ext.hidden) return [];
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
-      const labelFontSize = Math.max(7, Math.round(((Number(ext.fontSize) || 11) * toolScale)));
+      const labelFontSize = Math.max(7, Math.round(((Number(ext.fontSize) || 12) * toolScale)));
+      const profitColor = ext.profitColor || '#089981';
+      const profitOpacity = ext.profitOpacity !== undefined ? Number(ext.profitOpacity) : 0.16;
+      const stopColor = ext.stopColor || '#f23645';
+      const stopOpacity = ext.stopOpacity !== undefined ? Number(ext.stopOpacity) : 0.16;
+      const lineColor = ext.lineColor || '#787b86';
+      const lineSize = Number(ext.lineSize) || 1.5;
+      const customTextColor = ext.textColor ? hexToRgba(ext.textColor, ext.textOpacity !== undefined ? Number(ext.textOpacity) : 1) : null;
+      const showStats = isOverlayCurrentlySelected(overlay) || Boolean(ext.alwaysShowStats);
 
       const entryPrice = overlay.points[0]?.value || 0;
       const tpPrice = overlay.points[1]?.value || (entryPrice * 1.003);
@@ -1388,14 +1398,14 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       figures.push({
         type: 'polygon',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: pTp.y }, { x: left, y: pTp.y }] },
-        styles: { style: 'stroke_fill', color: 'rgba(8, 153, 129, 0.16)', borderColor: 'rgba(8, 153, 129, 0.65)', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: hexToRgba(profitColor, profitOpacity), borderColor: hexToRgba(profitColor, 0.65), borderSize: lineSize > 1 ? 1 : lineSize },
       });
 
       // 2. Zone SL globale (zone non évoluée = teinte claire)
       figures.push({
         type: 'polygon',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: pSl.y }, { x: left, y: pSl.y }] },
-        styles: { style: 'stroke_fill', color: 'rgba(242, 54, 69, 0.16)', borderColor: 'rgba(242, 54, 69, 0.65)', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: hexToRgba(stopColor, stopOpacity), borderColor: hexToRgba(stopColor, 0.65), borderSize: lineSize > 1 ? 1 : lineSize },
       });
 
       const diff = currentPrice - entryPrice;
@@ -1415,7 +1425,9 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
             attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: clampedY }, { x: left, y: clampedY }] },
             styles: {
               style: 'fill',
-              color: currentPrice >= entryPrice ? 'rgba(8, 153, 129, 0.42)' : 'rgba(242, 54, 69, 0.42)',
+              color: currentPrice >= entryPrice
+                ? hexToRgba(profitColor, Math.min(0.85, profitOpacity + 0.26))
+                : hexToRgba(stopColor, Math.min(0.85, stopOpacity + 0.26)),
             },
             ignoreEvent: true,
           });
@@ -1430,8 +1442,8 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
               ],
             },
             styles: {
-              size: 1.5,
-              color: '#787b86',
+              size: lineSize,
+              color: lineColor,
               style: 'dashed',
               dashedValue: [5, 5],
             },
@@ -1444,24 +1456,29 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       figures.push({
         type: 'line',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }] },
-        styles: { size: 1.5, color: '#787b86' },
+        styles: { size: lineSize, color: lineColor },
       });
 
-      // Info R:R, pips et % affiché uniquement quand l'outil est sélectionné (comme TradingView)
-      if (isOverlayCurrentlySelected(overlay)) {
-        const badgeText = `TP | R:R ${rr} (${diff >= 0 ? '+' : ''}${pips.toFixed(1)} pips / ${diff >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
+      // Info R:R, pips et % affiché quand l'outil est sélectionné ou Always show stats activé
+      if (showStats) {
+        const badgeText = ext.compactStats
+          ? `R:R ${rr} (${diff >= 0 ? '+' : ''}${pips.toFixed(1)}p)`
+          : `TP | R:R ${rr} (${diff >= 0 ? '+' : ''}${pips.toFixed(1)} pips / ${diff >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
         figures.push({
           type: 'text',
           attrs: { x: left + 6, y: pTp.y + 12, text: badgeText },
-          styles: { color: '#22c55e', size: labelFontSize, weight: 'bold' },
+          styles: { color: customTextColor || '#22c55e', size: labelFontSize, weight: 'bold' },
           ignoreEvent: true,
         });
         figures.push({
           type: 'text',
           attrs: { x: left + 6, y: pSl.y - 6, text: `SL` },
-          styles: { color: '#ef4444', size: labelFontSize, weight: 'bold' },
+          styles: { color: customTextColor || '#ef4444', size: labelFontSize, weight: 'bold' },
           ignoreEvent: true,
         });
+      }
+
+      if (isOverlayCurrentlySelected(overlay)) {
 
         // Poignées visuelles d'étirement (visibles uniquement quand l'outil est sélectionné)
         const handles = [
@@ -1485,6 +1502,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       return figures;
     },
     createYAxisFigures: ({ coordinates, overlay, bounding, precision, yAxis }) => {
+      if (overlay.extendData?.hidden || overlay.extendData?.showPriceLabels === false) return [];
       if (!coordinates || coordinates.length < 1 || !isOverlayCurrentlySelected(overlay)) return [];
       const entryPrice = overlay.points[0]?.value || 0;
       const tpPrice = overlay.points[1]?.value || 0;
@@ -1548,8 +1566,17 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       const midX = (left + right) / 2;
 
       const ext = overlay.extendData || {};
+      if (ext.hidden) return [];
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
-      const labelFontSize = Math.max(7, Math.round(((Number(ext.fontSize) || 11) * toolScale)));
+      const labelFontSize = Math.max(7, Math.round(((Number(ext.fontSize) || 12) * toolScale)));
+      const profitColor = ext.profitColor || '#089981';
+      const profitOpacity = ext.profitOpacity !== undefined ? Number(ext.profitOpacity) : 0.16;
+      const stopColor = ext.stopColor || '#f23645';
+      const stopOpacity = ext.stopOpacity !== undefined ? Number(ext.stopOpacity) : 0.16;
+      const lineColor = ext.lineColor || '#787b86';
+      const lineSize = Number(ext.lineSize) || 1.5;
+      const customTextColor = ext.textColor ? hexToRgba(ext.textColor, ext.textOpacity !== undefined ? Number(ext.textOpacity) : 1) : null;
+      const showStats = isOverlayCurrentlySelected(overlay) || Boolean(ext.alwaysShowStats);
 
       const entryPrice = overlay.points[0]?.value || 0;
       const tpPrice = overlay.points[1]?.value || (entryPrice * 0.997);
@@ -1582,14 +1609,14 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       figures.push({
         type: 'polygon',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: pTp.y }, { x: left, y: pTp.y }] },
-        styles: { style: 'stroke_fill', color: 'rgba(8, 153, 129, 0.16)', borderColor: 'rgba(8, 153, 129, 0.65)', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: hexToRgba(profitColor, profitOpacity), borderColor: hexToRgba(profitColor, 0.65), borderSize: lineSize > 1 ? 1 : lineSize },
       });
 
       // 2. Zone SL globale (zone non évoluée = teinte claire)
       figures.push({
         type: 'polygon',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: pSl.y }, { x: left, y: pSl.y }] },
-        styles: { style: 'stroke_fill', color: 'rgba(242, 54, 69, 0.16)', borderColor: 'rgba(242, 54, 69, 0.65)', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: hexToRgba(stopColor, stopOpacity), borderColor: hexToRgba(stopColor, 0.65), borderSize: lineSize > 1 ? 1 : lineSize },
       });
 
       const diff = entryPrice - currentPrice;
@@ -1609,7 +1636,9 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
             attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }, { x: right, y: clampedY }, { x: left, y: clampedY }] },
             styles: {
               style: 'fill',
-              color: currentPrice <= entryPrice ? 'rgba(8, 153, 129, 0.42)' : 'rgba(242, 54, 69, 0.42)',
+              color: currentPrice <= entryPrice
+                ? hexToRgba(profitColor, Math.min(0.85, profitOpacity + 0.26))
+                : hexToRgba(stopColor, Math.min(0.85, stopOpacity + 0.26)),
             },
             ignoreEvent: true,
           });
@@ -1624,8 +1653,8 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
               ],
             },
             styles: {
-              size: 1.5,
-              color: '#787b86',
+              size: lineSize,
+              color: lineColor,
               style: 'dashed',
               dashedValue: [5, 5],
             },
@@ -1638,24 +1667,29 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       figures.push({
         type: 'line',
         attrs: { coordinates: [{ x: left, y: pEntry.y }, { x: right, y: pEntry.y }] },
-        styles: { size: 1.5, color: '#787b86' },
+        styles: { size: lineSize, color: lineColor },
       });
 
-      // Info R:R, pips et % affiché uniquement quand l'outil est sélectionné (comme TradingView)
-      if (isOverlayCurrentlySelected(overlay)) {
-        const badgeText = `TP | R:R ${rr} (${diff >= 0 ? '+' : ''}${pips.toFixed(1)} pips / ${diff >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
+      // Info R:R, pips et % affiché quand l'outil est sélectionné ou Always show stats activé
+      if (showStats) {
+        const badgeText = ext.compactStats
+          ? `R:R ${rr} (${diff >= 0 ? '+' : ''}${pips.toFixed(1)}p)`
+          : `TP | R:R ${rr} (${diff >= 0 ? '+' : ''}${pips.toFixed(1)} pips / ${diff >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
         figures.push({
           type: 'text',
           attrs: { x: left + 6, y: pTp.y - 6, text: badgeText },
-          styles: { color: '#22c55e', size: labelFontSize, weight: 'bold' },
+          styles: { color: customTextColor || '#22c55e', size: labelFontSize, weight: 'bold' },
           ignoreEvent: true,
         });
         figures.push({
           type: 'text',
           attrs: { x: left + 6, y: pSl.y + 14, text: `SL` },
-          styles: { color: '#ef4444', size: labelFontSize, weight: 'bold' },
+          styles: { color: customTextColor || '#ef4444', size: labelFontSize, weight: 'bold' },
           ignoreEvent: true,
         });
+      }
+
+      if (isOverlayCurrentlySelected(overlay)) {
 
         // Poignées visuelles d'étirement (visibles uniquement quand l'outil est sélectionné)
         const handles = [
@@ -1679,6 +1713,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       return figures;
     },
     createYAxisFigures: ({ coordinates, overlay, bounding, precision, yAxis }) => {
+      if (overlay.extendData?.hidden || overlay.extendData?.showPriceLabels === false) return [];
       if (!coordinates || coordinates.length < 1 || !isOverlayCurrentlySelected(overlay)) return [];
       const entryPrice = overlay.points[0]?.value || 0;
       const tpPrice = overlay.points[1]?.value || 0;
@@ -5219,7 +5254,7 @@ export function TradingViewToolSettingsModal({
   );
 }
 
-export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, onUpdateStyle, className = '' }) {
+export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, onUpdateStyle, onCreateLimitOrder, onAddAlert, className = '' }) {
   const { language } = useLanguageStore();
   const isEn = language === 'en';
   const [tvModalOpen, setTvModalOpen] = useState(false);
@@ -5258,6 +5293,18 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
   }, [overlay?.id, overlay?._editTrigger]);
 
   if (!overlay) return null;
+  if (overlay.name === 'positionLong' || overlay.name === 'positionShort') {
+    return (
+      <PositionToolbar
+        overlay={overlay}
+        chartRef={chartRef}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+        onCreateLimitOrder={onCreateLimitOrder}
+        onAddAlert={onAddAlert}
+      />
+    );
+  }
   const label = getToolLabel(overlay.name);
 
   const applyOverlayStyle = (newColor, newSize, newDashStyle) => {
