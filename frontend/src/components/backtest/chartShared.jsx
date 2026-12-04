@@ -16,6 +16,7 @@ import { Button } from '../ui/button';
 import PositionToolbar from './PositionToolbar';
 import FibToolbar from './FibToolbar';
 import RectToolbar from './RectToolbar';
+import LineToolbar from './LineToolbar';
 import {
   AlignLeft, AlignCenter, AlignRight, Bold,
   Slash, PenLine, MoveUpRight, Minus, SeparatorVertical, Tag,
@@ -5421,6 +5422,23 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
   if (overlay.name === 'rect') {
     return (
       <RectToolbar
+        overlay={overlay}
+        chartRef={chartRef}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+        onAddAlert={onAddAlert}
+      />
+    );
+  }
+  const LINE_OVERLAYS = new Set([
+    'segment', 'rayLine', 'infoLine', 'extendedLine',
+    'horizontalStraightLine', 'horizontalRayLine', 'verticalStraightLine',
+    'crossLine', 'parallelStraightLine', 'priceLine', 'arrow', 'arrowMarker',
+    'pitchfork', 'path',
+  ]);
+  if (LINE_OVERLAYS.has(overlay.name)) {
+    return (
+      <LineToolbar
         overlay={overlay}
         chartRef={chartRef}
         onDelete={onDelete}
