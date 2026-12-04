@@ -17,6 +17,7 @@ import PositionToolbar from './PositionToolbar';
 import FibToolbar from './FibToolbar';
 import RectToolbar from './RectToolbar';
 import LineToolbar from './LineToolbar';
+import TextToolbar from './TextToolbar';
 import {
   AlignLeft, AlignCenter, AlignRight, Bold,
   Slash, PenLine, MoveUpRight, Minus, SeparatorVertical, Tag,
@@ -1174,7 +1175,7 @@ export function ensureCustomOverlaysAndIndicators() {
     },
   });
 
-  // 3. Texte / Annotation (écriture directe sur la zone cliquée du graphique, taille ajustable sur mobile & PC)
+  // 3. Texte / Annotation (écriture directe sur la zone cliquée du graphique + styles complets TradingView)
   registerOverlay({
     name: 'text',
     totalStep: 2,
@@ -1182,7 +1183,12 @@ export function ensureCustomOverlaysAndIndicators() {
     createPointFigures: ({ coordinates, overlay }) => {
       if (!coordinates || coordinates.length < 1) return [];
       const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
-      const rawText = ext.text != null ? String(ext.text) : '';
+      if (ext.hidden) return [];
+
+      let rawText = ext.text != null ? String(ext.text) : '';
+      if (ext.textWrap && rawText.length > 28) {
+        rawText = rawText.replace(/(.{1,28})(\s+|$)/g, '$1\n').trim();
+      }
       const align = ext.align || 'left';
       const vAlign = String(ext.vAlign || 'middle').toLowerCase();
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
@@ -1190,8 +1196,15 @@ export function ensureCustomOverlaysAndIndicators() {
       const isBold = ext.bold !== false;
       const isItalic = Boolean(ext.italic);
       const weightStr = isItalic && isBold ? 'italic bold' : isItalic ? 'italic' : isBold ? 'bold' : 'normal';
-      const textColor = ext.textColor || ext.color || overlay?.styles?.text?.borderColor || '#3b82f6';
+      const baseTextColor = ext.textColor || ext.color || overlay?.styles?.text?.borderColor || '#131722';
+      const textColor = hexToRgba(baseTextColor, ext.textOpacity !== undefined ? Number(ext.textOpacity) : 1);
       const baseline = vAlign === 'top' ? 'bottom' : vAlign === 'bottom' ? 'top' : 'middle';
+
+      const bgColor = ext.showBackground
+        ? hexToRgba(ext.bgColor || '#2962ff', ext.bgOpacity !== undefined ? Number(ext.bgOpacity) : 0.25)
+        : 'transparent';
+      const borderColor = ext.showBorder ? (ext.borderColor || '#787b86') : 'transparent';
+      const borderSize = ext.showBorder ? 1 : 0;
 
       if (!rawText.trim()) {
         return [{
@@ -1221,13 +1234,14 @@ export function ensureCustomOverlaysAndIndicators() {
           size: fontSize,
           family: 'sans-serif',
           weight: weightStr,
-          paddingLeft: 4,
-          paddingRight: 4,
-          paddingTop: 2,
-          paddingBottom: 2,
-          backgroundColor: 'transparent',
-          borderColor: 'transparent',
-          borderSize: 0,
+          paddingLeft: ext.showBackground || ext.showBorder ? 8 : 4,
+          paddingRight: ext.showBackground || ext.showBorder ? 8 : 4,
+          paddingTop: ext.showBackground || ext.showBorder ? 4 : 2,
+          paddingBottom: ext.showBackground || ext.showBorder ? 4 : 2,
+          backgroundColor: bgColor,
+          borderColor,
+          borderSize,
+          borderRadius: 4,
         },
       }];
     },
@@ -5444,6 +5458,35 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
         onDelete={onDelete}
         onDeselect={onDeselect}
         onAddAlert={onAddAlert}
+      />
+    );
+  }
+  if (overlay.name === 'text' || overlay.name === 'stickerIcon') {
+    const inlineEditor = overlay.name === 'text' ? (
+      <TextAnnotationModal
+        open={inlineTextModalOpen}
+        onClose={() => setInlineTextModalOpen(false)}
+        onCancelEmpty={() => onDelete?.(overlay)}
+        currentText={typeof overlay.extendData === 'string' ? overlay.extendData : (overlay.extendData?.text || '')}
+        currentAlign={overlay.extendData?.align || 'left'}
+        currentVAlign={overlay.extendData?.vAlign || 'middle'}
+        currentBold={overlay.extendData?.bold !== false}
+        currentItalic={Boolean(overlay.extendData?.italic)}
+        currentFontSize={overlay.extendData?.fontSize || 14}
+        currentColor={overlay.extendData?.textColor || overlay.extendData?.color || overlay.styles?.text?.borderColor || color}
+        anchorClientPos={overlay._clientPixel || null}
+        onApply={handleApplyText}
+        onLiveChange={handleLiveTextChange}
+        isEn={isEn}
+      />
+    ) : null;
+    return (
+      <TextToolbar
+        overlay={overlay}
+        chartRef={chartRef}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+        inlineEditorNode={inlineEditor}
       />
     );
   }
