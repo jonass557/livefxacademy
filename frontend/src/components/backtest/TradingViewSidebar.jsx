@@ -487,6 +487,15 @@ export default function TradingViewSidebar({
   const isEn = language === 'en';
 
   const [openMenu, setOpenMenu] = useState(null); // id du sous-menu ouvert
+  const [activeSlot, setActiveSlot] = useState('cursor');
+  const [activeTools, setActiveTools] = useState(() => {
+    const map = {};
+    SIDEBAR_GROUPS.forEach((g) => {
+      const first = g.sections?.[0]?.items?.[0];
+      if (first) map[g.id] = first;
+    });
+    return map;
+  });
   const [cursorStyle, setCursorStyle] = useState('crosshair'); // 'crosshair' | 'dot' | 'default' | 'eraser'
   const [longPressTooltip, setLongPressTooltip] = useState(true);
   const [aiRangeActive, setAiRangeActive] = useState(false);
@@ -517,8 +526,20 @@ export default function TradingViewSidebar({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  const handleSelectTool = (item) => {
+  const handleSelectTool = (item, slotId = null) => {
     setOpenMenu(null);
+    if (slotId) {
+      setActiveSlot(slotId);
+      setActiveTools((prev) => ({ ...prev, [slotId]: item }));
+    } else {
+      const foundGroup = SIDEBAR_GROUPS.find((g) =>
+        g.sections?.some((sec) => sec.items?.some((it) => it.id === item.id))
+      );
+      if (foundGroup) {
+        setActiveSlot(foundGroup.id);
+        setActiveTools((prev) => ({ ...prev, [foundGroup.id]: item }));
+      }
+    }
     if (item.type === 'eraser') {
       const next = !overlayManager?.eraserMode;
       overlayManager?.setEraserMode?.(next);
@@ -534,7 +555,7 @@ export default function TradingViewSidebar({
     if (item.overlay) {
       overlayManager?.setEraserMode?.(false);
       overlayManager?.createDrawing?.(item.overlay, item.extendData ? { extendData: item.extendData } : {});
-      toast.info(`${item.label} ${isEn ? 'selected — click on chart' : 'sélectionné — cliquez sur le graphique'}`);
+      toast.info(`${item.label} ${isEn ? 'active — click & drag on chart' : 'activé — cliquez sur le graphique pour placer'}`);
     }
   };
 
@@ -624,45 +645,85 @@ export default function TradingViewSidebar({
     <div
       ref={sidebarRef}
       data-chart-toolbar
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
       className={`relative z-30 flex flex-col items-center w-11 sm:w-12 bg-card/95 border-r border-border/70 py-2 gap-1 select-none shrink-0 ${className}`}
     >
       {/* 1. Cross / Cursor */}
       <SidebarBtn
-        active={openMenu === 'cursor' || overlayManager?.eraserMode}
-        onClick={() => setOpenMenu(openMenu === 'cursor' ? null : 'cursor')}
-        title={isEn ? 'Cross / Cursor / Eraser' : 'Curseur / Gomme'}
+        active={activeSlot === 'cursor' || openMenu === 'cursor' || overlayManager?.eraserMode}
+        onClick={() => handleSelectTool(activeTools.cursor, 'cursor')}
+        onOpenSubmenu={() => setOpenMenu(openMenu === 'cursor' ? null : 'cursor')}
+        title={activeTools.cursor?.label || (isEn ? 'Cross / Cursor / Eraser' : 'Curseur / Gomme')}
       >
         {overlayManager?.eraserMode ? <Eraser className="h-5 w-5 text-destructive" /> : cursorStyle === 'default' ? <MousePointer className="h-5 w-5" /> : <Crosshair className="h-5 w-5" />}
       </SidebarBtn>
 
-      {/* 2. Trendline */}
-      <SidebarBtn active={openMenu === 'trendline'} onClick={() => setOpenMenu(openMenu === 'trendline' ? null : 'trendline')} title="Trendline tools">
-        <Slash className="h-5 w-5" />
+      {/* 2. Trendline (clic direct active l'outil ; clic sur flèche ouvre la liste) */}
+      <SidebarBtn
+        active={activeSlot === 'trendline' || openMenu === 'trendline'}
+        onClick={() => handleSelectTool(activeTools.trendline, 'trendline')}
+        onOpenSubmenu={() => setOpenMenu(openMenu === 'trendline' ? null : 'trendline')}
+        title={activeTools.trendline?.label || 'Trendline'}
+      >
+        <ToolMenuIcon id={activeTools.trendline?.id || 'segment'} />
       </SidebarBtn>
 
       {/* 3. Fib Retracement & Gann */}
-      <SidebarBtn active={openMenu === 'fib'} onClick={() => setOpenMenu(openMenu === 'fib' ? null : 'fib')} title="Gann and Fibonacci tools">
-        <AlignJustify className="h-5 w-5" />
+      <SidebarBtn
+        active={activeSlot === 'fib' || openMenu === 'fib'}
+        onClick={() => handleSelectTool(activeTools.fib, 'fib')}
+        onOpenSubmenu={() => setOpenMenu(openMenu === 'fib' ? null : 'fib')}
+        title={activeTools.fib?.label || 'Fib retracement'}
+      >
+        <ToolMenuIcon id={activeTools.fib?.id || 'fibonacciLine'} />
       </SidebarBtn>
 
       {/* 4. XABCD Pattern & Elliott */}
-      <SidebarBtn active={openMenu === 'patterns'} onClick={() => setOpenMenu(openMenu === 'patterns' ? null : 'patterns')} title="Patterns & Elliott Waves">
-        <TrendingUp className="h-5 w-5" />
+      <SidebarBtn
+        active={activeSlot === 'patterns' || openMenu === 'patterns'}
+        onClick={() => handleSelectTool(activeTools.patterns, 'patterns')}
+        onOpenSubmenu={() => setOpenMenu(openMenu === 'patterns' ? null : 'patterns')}
+        title={activeTools.patterns?.label || 'Patterns'}
+      >
+        <ToolMenuIcon id={activeTools.patterns?.id || 'xabcdPattern'} />
       </SidebarBtn>
 
       {/* 5. Long / Short Position & Forecasting */}
-      <SidebarBtn active={openMenu === 'forecast'} onClick={() => setOpenMenu(openMenu === 'forecast' ? null : 'forecast')} title="Long/Short Position & Forecasting">
-        <span className="text-xs font-extrabold leading-none border-y-2 border-current px-0.5 py-0.5">L</span>
+      <SidebarBtn
+        active={activeSlot === 'forecast' || openMenu === 'forecast'}
+        onClick={() => handleSelectTool(activeTools.forecast, 'forecast')}
+        onOpenSubmenu={() => setOpenMenu(openMenu === 'forecast' ? null : 'forecast')}
+        title={activeTools.forecast?.label || 'Long/Short Position'}
+      >
+        {activeTools.forecast?.id === 'positionLong' || activeTools.forecast?.id === 'positionShort' ? (
+          <span className="text-xs font-extrabold leading-none border-y-2 border-current px-0.5 py-0.5">
+            {activeTools.forecast?.id === 'positionShort' ? 'S' : 'L'}
+          </span>
+        ) : (
+          <ToolMenuIcon id={activeTools.forecast?.id || 'positionLong'} />
+        )}
       </SidebarBtn>
 
       {/* 6. Brush & Shapes */}
-      <SidebarBtn active={openMenu === 'brush'} onClick={() => setOpenMenu(openMenu === 'brush' ? null : 'brush')} title="Brushes, Arrows & Shapes">
-        <Paintbrush className="h-5 w-5" />
+      <SidebarBtn
+        active={activeSlot === 'brush' || openMenu === 'brush'}
+        onClick={() => handleSelectTool(activeTools.brush, 'brush')}
+        onOpenSubmenu={() => setOpenMenu(openMenu === 'brush' ? null : 'brush')}
+        title={activeTools.brush?.label || 'Brush & Shapes'}
+      >
+        <ToolMenuIcon id={activeTools.brush?.id || 'brush'} />
       </SidebarBtn>
 
       {/* 7. Text & Annotations */}
-      <SidebarBtn active={openMenu === 'text'} onClick={() => setOpenMenu(openMenu === 'text' ? null : 'text')} title="Text & Annotation tools">
-        <Type className="h-5 w-5" />
+      <SidebarBtn
+        active={activeSlot === 'text' || openMenu === 'text'}
+        onClick={() => handleSelectTool(activeTools.text, 'text')}
+        onOpenSubmenu={() => setOpenMenu(openMenu === 'text' ? null : 'text')}
+        title={activeTools.text?.label || 'Text'}
+      >
+        {activeTools.text?.id === 'text' ? <Type className="h-5 w-5" /> : <ToolMenuIcon id={activeTools.text?.id || 'text'} />}
       </SidebarBtn>
 
       {/* 8. Icons, Emojis & Stickers */}
@@ -769,7 +830,7 @@ export default function TradingViewSidebar({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => handleSelectTool(item)}
+                  onClick={() => handleSelectTool(item, grp.id)}
                   className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-left transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -1101,20 +1162,40 @@ export default function TradingViewSidebar({
   );
 }
 
-function SidebarBtn({ active, onClick, title, children }) {
+function SidebarBtn({ active, onClick, onOpenSubmenu, title, children }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className={`group relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg transition-colors cursor-pointer ${
-        active
-          ? 'bg-foreground text-background shadow-xs'
-          : 'text-foreground/80 hover:bg-muted hover:text-foreground'
-      }`}
-    >
-      {children}
-      <ChevronRight className="h-2.5 w-2.5 opacity-40 group-hover:opacity-90 absolute bottom-0.5 right-0.5" />
-    </button>
+    <div className="group relative flex items-center justify-center">
+      <button
+        type="button"
+        onClick={onClick}
+        onContextMenu={(e) => {
+          if (onOpenSubmenu) {
+            e.preventDefault();
+            onOpenSubmenu();
+          }
+        }}
+        title={title}
+        className={`relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg transition-colors cursor-pointer ${
+          active
+            ? 'bg-foreground text-background shadow-xs'
+            : 'text-foreground/80 hover:bg-muted hover:text-foreground'
+        }`}
+      >
+        {children}
+      </button>
+      {onOpenSubmenu && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenSubmenu();
+          }}
+          title={title}
+          className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 flex items-center justify-center rounded opacity-55 group-hover:opacity-100 hover:bg-muted/80 cursor-pointer"
+        >
+          <ChevronRight className="h-2.5 w-2.5" />
+        </button>
+      )}
+    </div>
   );
 }

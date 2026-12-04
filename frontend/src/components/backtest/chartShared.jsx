@@ -849,7 +849,14 @@ export function ensureCustomOverlaysAndIndicators() {
       if (ext.hidden) return [];
 
       const a = coordinates[0];
-      const b = coordinates[1] || { x: a.x + 80, y: a.y + 45 };
+      if (coordinates.length < 2) {
+        return [{
+          type: 'circle',
+          attrs: { x: a.x, y: a.y, r: 5 },
+          styles: { style: 'stroke_fill', color: '#ffffff', borderColor: '#2563eb', borderSize: 2 },
+        }];
+      }
+      const b = coordinates[1];
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
 
       const baseBorderColor = ext.borderColor || overlay?.styles?.polygon?.borderColor || overlay?.styles?.rect?.borderColor || overlay?.styles?.line?.color || '#7e57c2';
@@ -996,7 +1003,14 @@ export function ensureCustomOverlaysAndIndicators() {
       if (ext.hidden) return [];
 
       const p1 = coordinates[0];
-      const p2 = coordinates[1] || { x: p1.x + 110, y: p1.y - 90 };
+      if (coordinates.length < 2) {
+        return [{
+          type: 'circle',
+          attrs: { x: p1.x, y: p1.y, r: 5 },
+          styles: { style: 'stroke_fill', color: '#ffffff', borderColor: '#2563eb', borderSize: 2 },
+        }];
+      }
+      const p2 = coordinates[1];
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
       const baseLineSize = Number(ext.lineWidth) || Number(overlay?.styles?.line?.size) || 2;
       const lineSize = Math.max(0.8, baseLineSize * toolScale);
@@ -3547,6 +3561,39 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     const container = containerRef?.current;
     if (!container) return;
 
+    // Injecte les règles CSS prioritaires pour afficher la flèche d'étirement (au lieu de la croix KLineCharts) sur les poignées
+    if (typeof document !== 'undefined' && !document.getElementById('lfx-drag-cursor-style')) {
+      const styleEl = document.createElement('style');
+      styleEl.id = 'lfx-drag-cursor-style';
+      styleEl.textContent = `
+        [data-lfx-cursor="nwse-resize"], [data-lfx-cursor="nwse-resize"] * { cursor: nwse-resize !important; }
+        [data-lfx-cursor="nesw-resize"], [data-lfx-cursor="nesw-resize"] * { cursor: nesw-resize !important; }
+        [data-lfx-cursor="ns-resize"], [data-lfx-cursor="ns-resize"] * { cursor: ns-resize !important; }
+        [data-lfx-cursor="ew-resize"], [data-lfx-cursor="ew-resize"] * { cursor: ew-resize !important; }
+        [data-lfx-cursor="pointer"], [data-lfx-cursor="pointer"] * { cursor: pointer !important; }
+      `;
+      document.head.appendChild(styleEl);
+    }
+
+    const setHoverCursor = (cursorType) => {
+      if (!cursorType) {
+        container.removeAttribute('data-lfx-cursor');
+      } else {
+        container.setAttribute('data-lfx-cursor', cursorType);
+      }
+    };
+
+    const getHandleCursor = (hit) => {
+      if (!hit) return null;
+      const k = hit.handle?.kind || '';
+      if (k === 'nw' || k === 'se' || k === 'tp_right' || k === 'sl_left') return 'nwse-resize';
+      if (k === 'ne' || k === 'sw' || k === 'tp_left' || k === 'sl_right') return 'nesw-resize';
+      if (k === 'n' || k === 's' || k === 'tp_mid' || k === 'sl_mid' || k === 'entry_left') return 'ns-resize';
+      if (k === 'e' || k === 'w' || k === 'entry_right' || k === 'entry_left_x') return 'ew-resize';
+      if (hit.type === 'point_handle') return 'nwse-resize';
+      return 'pointer';
+    };
+
     const TWO_POINT_STRETCH_TOOLS = new Set([
       'segment',
       'rayLine',
@@ -3839,8 +3886,32 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       const y = clientY - rect.top;
       if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
 
+      // 0. Si un outil 2-points attend le 2e clic après le 1er clic (mode suivi curseur) :
+      if (touchDragInfoRef.current?.mode === 'create_2pt_follow') {
+        const info = touchDragInfoRef.current;
+        const ov = chart.getOverlayById?.(info.overlayId);
+        const pt2 = pxToPt(chart, x, y);
+        if (ov && pt2) {
+          const finalPt2 = info.toolName === 'horizontalRayLine'
+            ? { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: info.pt1.value }
+            : { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: pt2.value };
+          try {
+            chart.overrideOverlay?.({ id: info.overlayId, points: [info.pt1, finalPt2] });
+            finalizeKLineDrawing(chart, ov);
+          } catch (_) {}
+          drawingOverlayIdRef.current = null;
+          touchDragInfoRef.current = null;
+          try { chart.setScrollEnabled?.(true); } catch (_) {}
+          setActiveSelectedOverlayId(info.overlayId);
+          setSelectedOverlay(ov);
+          setTimeout(() => saveDrawings(), 60);
+          rawEvent?.stopPropagation?.();
+          return;
+        }
+      }
+
       // 1. Si un nouvel outil vient d'être sélectionné dans le menu Outils :
-      //    On le fait apparaître DÈS LE 1ER CLIC et on permet de l'étirer immédiatement à partir de ce 1er point !
+      //    On dépose le 1er point au clic sur le graphique et on l'étire en direct jusqu'au 2e point !
       if (drawingOverlayIdRef.current) {
         const ovId = drawingOverlayIdRef.current;
         const ov = chart.getOverlayById?.(ovId);
@@ -3912,18 +3983,12 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             return;
           }
 
-          // Outils à 2 points (Rectangle, Fibonacci, Segment, Demi-droite, Flèche, Gann) :
-          // Apparaît dès le 1er clic avec une taille initiale visible et s'étire en direct si l'utilisateur glisse !
-          const dyDefault = ov.name === 'fibonacciLine' ? -72 : (ov.name === 'horizontalRayLine' ? 0 : (ov.name === 'rect' || ov.name === 'gannBox' ? 46 : -42));
-          const targetY = Math.max(18, Math.min(rect.height - 28, y + dyDefault));
-          const pt2Default = pxToPt(chart, rightPx, targetY) || pt1;
-
+          // Outils à 2 points (Rectangle, Fibonacci, Trendline, Ray, Flèche, Gann) :
+          // Dépose UNIQUEMENT le point #1 à l'endroit cliqué, puis étire en direct vers le point #2 !
           chart.overrideOverlay?.({
             id: ovId,
-            points: [pt1, pt2Default],
+            points: [pt1],
           });
-          finalizeKLineDrawing(chart, ov);
-          drawingOverlayIdRef.current = null;
           setActiveSelectedOverlayId(ovId);
           setSelectedOverlay(ov);
 
@@ -3932,10 +3997,10 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             overlayId: ovId,
             toolName: ov.name,
             pt1,
-            defaultPt2: pt2Default,
             startX: clientX,
             startY: clientY,
             hasDragged: false,
+            isTouch,
           };
           return;
         }
@@ -3948,6 +4013,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         rawEvent?.stopPropagation?.();
         if (isTouch) rawEvent?.preventDefault?.();
         try { chart.setScrollEnabled?.(false); } catch (_) {}
+        setHoverCursor(getHandleCursor(hit));
         setActiveSelectedOverlayId(hit.overlay.id);
         setSelectedOverlay(hit.overlay);
         touchDragInfoRef.current = {
@@ -3988,21 +4054,15 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       const rect = container.getBoundingClientRect();
       if (!chart) return;
 
-      // Feedback curseur au survol d'une poignée quand aucun drag n'est en cours
+      // Feedback curseur flèche d'étirement au survol d'une poignée quand aucun drag n'est en cours
       if (!info) {
         const hx = clientX - rect.left;
         const hy = clientY - rect.top;
         if (hx >= 0 && hy >= 0 && hx <= rect.width && hy <= rect.height) {
           const hoverHit = findHitHandle(chart, hx, hy, false);
-          if (hoverHit) {
-            const k = hoverHit.handle?.kind || '';
-            container.style.cursor =
-              k === 'n' || k === 's' || k === 'tp_mid' || k === 'sl_mid' ? 'ns-resize' :
-              k === 'e' || k === 'w' || k === 'entry_right' || k === 'entry_left_x' ? 'ew-resize' :
-              'grab';
-          } else {
-            container.style.cursor = 'crosshair';
-          }
+          setHoverCursor(getHandleCursor(hoverHit));
+        } else {
+          setHoverCursor(null);
         }
         return;
       }
@@ -4010,10 +4070,10 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       const curX = Math.max(4, Math.min(rect.width - 68, clientX - rect.left));
       const curY = Math.max(6, Math.min(rect.height - 22, clientY - rect.top));
 
-      if (info.mode === 'create_2pt') {
+      if (info.mode === 'create_2pt' || info.mode === 'create_2pt_follow') {
         const dist = Math.hypot(clientX - info.startX, clientY - info.startY);
-        if (dist > 5) {
-          info.hasDragged = true;
+        if (info.mode === 'create_2pt_follow' || dist > 4) {
+          if (info.mode === 'create_2pt') info.hasDragged = true;
           preventDef?.();
           const pt2 = pxToPt(chart, curX, curY);
           if (pt2) {
@@ -4164,22 +4224,42 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
 
     const handleEnd = (rawEvent) => {
       const chart = chartRef?.current;
-      if (chart) {
-        try {
-          chart.setScrollEnabled?.(true);
-          chart.setZoomEnabled?.(true);
-        } catch (_) {}
-      }
       if (touchDragInfoRef.current) {
-        rawEvent?.stopPropagation?.();
         const info = touchDragInfoRef.current;
+        // Si clic rapide sans glisser sur un outil 2-points (souris ou tactile) : passer en mode suivi jusqu'au 2e clic !
+        if (info.mode === 'create_2pt' && !info.hasDragged) {
+          info.mode = 'create_2pt_follow';
+          rawEvent?.stopPropagation?.();
+          return;
+        }
+
+        if (chart) {
+          try {
+            chart.setScrollEnabled?.(true);
+            chart.setZoomEnabled?.(true);
+          } catch (_) {}
+        }
+        setHoverCursor(null);
+        rawEvent?.stopPropagation?.();
         touchDragInfoRef.current = null;
         const ov = chart?.getOverlayById?.(info.overlayId);
-        if (ov) setSelectedOverlay(ov);
+        if (ov) {
+          finalizeKLineDrawing(chart, ov);
+          drawingOverlayIdRef.current = null;
+          setSelectedOverlay(ov);
+        }
         setTimeout(() => saveDrawings(), 60);
-      } else if (selectedOverlayRef.current) {
-        // Si l'utilisateur a déplacé tout le corps via KLineCharts, sauvegarder après relâchement
-        setTimeout(() => saveDrawings(), 80);
+      } else {
+        if (chart) {
+          try {
+            chart.setScrollEnabled?.(true);
+            chart.setZoomEnabled?.(true);
+          } catch (_) {}
+        }
+        setHoverCursor(null);
+        if (selectedOverlayRef.current) {
+          setTimeout(() => saveDrawings(), 80);
+        }
       }
     };
 
@@ -5513,35 +5593,6 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
       />
     );
   }
-  if (overlay.name === 'text' || overlay.name === 'stickerIcon') {
-    const inlineEditor = overlay.name === 'text' ? (
-      <TextAnnotationModal
-        open={inlineTextModalOpen}
-        onClose={() => setInlineTextModalOpen(false)}
-        onCancelEmpty={() => onDelete?.(overlay)}
-        currentText={typeof overlay.extendData === 'string' ? overlay.extendData : (overlay.extendData?.text || '')}
-        currentAlign={overlay.extendData?.align || 'left'}
-        currentVAlign={overlay.extendData?.vAlign || 'middle'}
-        currentBold={overlay.extendData?.bold !== false}
-        currentItalic={Boolean(overlay.extendData?.italic)}
-        currentFontSize={overlay.extendData?.fontSize || 14}
-        currentColor={overlay.extendData?.textColor || overlay.extendData?.color || overlay.styles?.text?.borderColor || color}
-        anchorClientPos={overlay._clientPixel || null}
-        onApply={handleApplyText}
-        onLiveChange={handleLiveTextChange}
-        isEn={isEn}
-      />
-    ) : null;
-    return (
-      <TextToolbar
-        overlay={overlay}
-        chartRef={chartRef}
-        onDelete={onDelete}
-        onDeselect={onDeselect}
-        inlineEditorNode={inlineEditor}
-      />
-    );
-  }
   const label = getToolLabel(overlay.name);
 
   const applyOverlayStyle = (newColor, newSize, newDashStyle) => {
@@ -5702,6 +5753,36 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
 
   const handleApplyText = (payload) => updateOverlayTextData(payload, true);
   const handleLiveTextChange = (payload) => updateOverlayTextData(payload, false);
+
+  if (overlay.name === 'text' || overlay.name === 'stickerIcon') {
+    const inlineEditor = overlay.name === 'text' ? (
+      <TextAnnotationModal
+        open={inlineTextModalOpen}
+        onClose={() => setInlineTextModalOpen(false)}
+        onCancelEmpty={() => onDelete?.(overlay)}
+        currentText={typeof overlay.extendData === 'string' ? overlay.extendData : (overlay.extendData?.text || '')}
+        currentAlign={overlay.extendData?.align || 'left'}
+        currentVAlign={overlay.extendData?.vAlign || 'middle'}
+        currentBold={overlay.extendData?.bold !== false}
+        currentItalic={Boolean(overlay.extendData?.italic)}
+        currentFontSize={overlay.extendData?.fontSize || 14}
+        currentColor={overlay.extendData?.textColor || overlay.extendData?.color || overlay.styles?.text?.borderColor || color}
+        anchorClientPos={overlay._clientPixel || null}
+        onApply={handleApplyText}
+        onLiveChange={handleLiveTextChange}
+        isEn={isEn}
+      />
+    ) : null;
+    return (
+      <TextToolbar
+        overlay={overlay}
+        chartRef={chartRef}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+        inlineEditorNode={inlineEditor}
+      />
+    );
+  }
 
   const isDrawing = isOverlayDrawing(overlay);
 
