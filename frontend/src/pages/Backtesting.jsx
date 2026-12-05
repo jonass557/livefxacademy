@@ -177,9 +177,9 @@ function GridPicker({ icon, label, value, options, onSelect, width = 'w-56', hid
 }
 
 // Sélecteur de période (date de début et date de fin de l'analyse, avec toutes les années disponibles).
-// Dès que l'utilisateur choisit la date de début et la date de fin puis valide, le graphique se positionne
-// à la date de début (tout en gardant l'historique des années/bougies antérieures) et le Play va de la date de début à la date de fin enregistrée.
-function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = false }) {
+// Sélecteur de date de début uniquement : dès que l'utilisateur choisit sa date de début et valide,
+// le graphique coupe automatiquement exactement à cette date (tout en conservant l'historique antérieur) pour lancer le Replay.
+function PeriodPicker({ startDate, onChange, onValidateStart, isEn = false }) {
   const [open, setOpen] = useState(false);
 
   const parseYMD = (dStr) => {
@@ -192,12 +192,10 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
   };
 
   const [draftStart, setDraftStart] = useState(startDate);
-  const [draftEnd, setDraftEnd] = useState(endDate);
 
   useEffect(() => {
     setDraftStart(startDate);
-    setDraftEnd(endDate);
-  }, [startDate, endDate]);
+  }, [startDate]);
 
   const currentYear = new Date().getFullYear();
   const years = useMemo(() => {
@@ -221,7 +219,6 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
   ), [isEn]);
 
   const sParts = parseYMD(draftStart);
-  const eParts = parseYMD(draftEnd);
 
   const buildDateStr = (y, m, d) => {
     const maxDay = new Date(y, m, 0).getDate();
@@ -234,24 +231,10 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
     const nextY = part === 'y' ? val : sParts.y;
     const nextM = part === 'm' ? val : sParts.m;
     const nextD = part === 'd' ? val : sParts.d;
-    const nextStr = buildDateStr(nextY, nextM, nextD);
-    setDraftStart(nextStr);
-    if (nextStr > draftEnd) {
-      setDraftEnd(nextStr);
-    }
-  };
-
-  const updateDraftEndPart = (part, val) => {
-    const nextY = part === 'y' ? val : eParts.y;
-    const nextM = part === 'm' ? val : eParts.m;
-    const nextD = part === 'd' ? val : eParts.d;
     const todayStr = toInputDate(new Date());
     let nextStr = buildDateStr(nextY, nextM, nextD);
     if (nextStr > todayStr) nextStr = todayStr;
-    setDraftEnd(nextStr);
-    if (nextStr < draftStart) {
-      setDraftStart(nextStr);
-    }
+    setDraftStart(nextStr);
   };
 
   const fmtCompact = (dStr) => {
@@ -259,18 +242,15 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
     if (isNaN(d.getTime())) return dStr;
     return d.toLocaleDateString(isEn ? 'en-US' : 'fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
   };
-  const label = `${fmtCompact(startDate)} → ${fmtCompact(endDate)}`;
+  const label = fmtCompact(startDate);
 
-  const handleValidate = (customStart, customEnd) => {
+  const handleValidate = (customStart) => {
     const todayStr = toInputDate(new Date());
     let s = customStart || draftStart;
-    let e = customEnd || draftEnd;
-    if (e > todayStr) e = todayStr;
-    if (s > e) s = e;
+    if (s > todayStr) s = todayStr;
     setDraftStart(s);
-    setDraftEnd(e);
-    onChange(s, e);
-    onValidatePeriod?.(s, e);
+    onChange(s);
+    onValidateStart?.(s);
     setOpen(false);
   };
 
@@ -278,14 +258,11 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
     const end = new Date();
     const start = new Date(end.getTime() - days * 24 * 3600 * 1000);
     const s = toInputDate(start);
-    const e = toInputDate(end);
     setDraftStart(s);
-    setDraftEnd(e);
-    handleValidate(s, e);
+    handleValidate(s);
   };
 
   const startDaysInMonth = new Date(sParts.y, sParts.m, 0).getDate();
-  const endDaysInMonth = new Date(eParts.y, eParts.m, 0).getDate();
 
   return (
     <Dropdown
@@ -294,12 +271,12 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          title={isEn ? 'Select start and end dates for backtesting' : 'Choisir la date de début et la date de fin du backtesting'}
+          title={isEn ? 'Choose backtest start date (automatically cuts chart there)' : 'Choisir la date de début pour couper et lancer le backtesting'}
           className="inline-flex min-w-0 items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 h-7 text-[11px] hover:bg-muted transition-colors sm:px-2 sm:h-7 sm:text-xs"
         >
           <CalendarRange className="h-3.5 w-3.5 shrink-0 text-primary" />
           <span className="hidden 2xl:inline shrink-0 text-xs text-muted-foreground">
-            {isEn ? 'Period' : 'Période'}
+            {isEn ? 'Start:' : 'Début :'}
           </span>
           <span className="min-w-0 truncate text-left font-semibold tabular-nums">{label}</span>
           <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
@@ -310,7 +287,7 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
         {/* Raccourcis rapides */}
         <div className="flex flex-wrap gap-1">
           {[
-            { d: 30, l: isEn ? '1 month' : '1 mois' },
+            { d: 30, l: isEn ? '1 month ago' : 'Il y a 1 mois' },
             { d: 90, l: isEn ? '3 months' : '3 mois' },
             { d: 180, l: isEn ? '6 months' : '6 mois' },
             { d: 365, l: isEn ? '1 year' : '1 an' },
@@ -323,10 +300,10 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
           ))}
         </div>
 
-        {/* Date de début (Année / Mois / Jour + calendrier natif) */}
-        <div className="space-y-1 pt-1 border-t border-border/60">
+        {/* Date de début uniquement (Année / Mois / Jour + calendrier natif) */}
+        <div className="space-y-1.5 pt-1 border-t border-border/60">
           <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-            <span>{isEn ? 'Start Date' : 'Date de début'}</span>
+            <span>{isEn ? 'Start Date (Cut & Replay)' : 'Date de début (Coupe & Replay)'}</span>
             <span className="text-[11px] font-mono text-primary">{draftStart}</span>
           </label>
           <div className="grid grid-cols-3 gap-1">
@@ -361,7 +338,7 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
             type="date"
             value={draftStart}
             min="2000-01-01"
-            max={draftEnd}
+            max={toInputDate(new Date())}
             onChange={(e) => {
               if (e.target.value) setDraftStart(e.target.value);
             }}
@@ -369,59 +346,13 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
           />
         </div>
 
-        {/* Date de fin (Année / Mois / Jour + calendrier natif) */}
-        <div className="space-y-1 pt-1 border-t border-border/60">
-          <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-            <span>{isEn ? 'End Date' : 'Date de fin'}</span>
-            <span className="text-[11px] font-mono text-primary">{draftEnd}</span>
-          </label>
-          <div className="grid grid-cols-3 gap-1">
-            <select
-              value={eParts.y}
-              onChange={(e) => updateDraftEndPart('y', Number(e.target.value))}
-              className="h-7 rounded border bg-background px-1 text-xs font-medium"
-              title={isEn ? 'End Year' : 'Année de fin'}
-            >
-              {years.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
-            <select
-              value={eParts.m}
-              onChange={(e) => updateDraftEndPart('m', Number(e.target.value))}
-              className="h-7 rounded border bg-background px-1 text-xs font-medium"
-              title={isEn ? 'End Month' : 'Mois de fin'}
-            >
-              {months.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
-            </select>
-            <select
-              value={Math.min(eParts.d, endDaysInMonth)}
-              onChange={(e) => updateDraftEndPart('d', Number(e.target.value))}
-              className="h-7 rounded border bg-background px-1 text-xs font-medium"
-              title={isEn ? 'End Day' : 'Jour de fin'}
-            >
-              {Array.from({ length: endDaysInMonth }, (_, i) => i + 1).map((d) => (
-                <option key={d} value={d}>{String(d).padStart(2, '0')}</option>
-              ))}
-            </select>
-          </div>
-          <input
-            type="date"
-            value={draftEnd}
-            min={draftStart}
-            max={toInputDate(new Date())}
-            onChange={(e) => {
-              if (e.target.value) setDraftEnd(e.target.value);
-            }}
-            className="w-full rounded-md border bg-background px-2 py-1 text-xs"
-          />
-        </div>
-
-        {/* Bouton Valider */}
+        {/* Bouton Valider : place l'outil Cut exactement à cette date de début */}
         <Button
           size="sm"
           onClick={() => handleValidate()}
           className="w-full h-8 text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
         >
-          {isEn ? 'Validate Period (Start → End)' : 'Valider la période (Début → Fin)'}
+          {isEn ? 'Cut Chart at Start Date' : 'Couper exactement à cette date'}
         </Button>
       </div>
     </Dropdown>
@@ -444,14 +375,13 @@ const Backtesting = () => {
   const [jumpToStartSignal, setJumpToStartSignal] = useState(0); // incrémenté dès validation d'une date (Année/Mois/Jour)
 
   const [form, setForm] = useState(() => {
-    const end = new Date();
-    const start = new Date(end.getTime() - 90 * 24 * 3600 * 1000);
+    const today = new Date();
+    const start = new Date(today.getTime() - 90 * 24 * 3600 * 1000);
     return {
       provider: 'deriv',
       symbol: 'frxEURUSD',
       timeframe: 'H1',
       start_date: toInputDate(start),
-      end_date: toInputDate(end),
       position_size: 0.1,
     };
   });
@@ -474,7 +404,7 @@ const Backtesting = () => {
       });
   }, []);
 
-  // Charge les bougies de la période délimitée (avec marge de contexte + fallback).
+  // Charge les bougies depuis avant la date de début choisie jusqu'à aujourd'hui (avec historique antérieur conservé).
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -482,7 +412,7 @@ const Backtesting = () => {
     api.get('/backtests/candles', {
       params: {
         provider: form.provider, symbol: form.symbol, timeframe: form.timeframe,
-        start_date: form.start_date, end_date: form.end_date,
+        start_date: form.start_date,
       },
     })
       .then((r) => {
@@ -503,15 +433,15 @@ const Backtesting = () => {
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [form.provider, form.symbol, form.timeframe, form.start_date, form.end_date, reloadKey]);
+  }, [form.provider, form.symbol, form.timeframe, form.start_date, reloadKey]);
 
   const { language } = useLanguageStore();
   const isEn = language === 'en';
 
   const periodBounds = useMemo(() => ({
-    start: Math.floor(new Date(form.start_date).getTime() / 1000),
-    end: Math.floor(new Date(form.end_date + 'T23:59:59').getTime() / 1000),
-  }), [form.start_date, form.end_date]);
+    start: Math.floor(new Date(`${form.start_date}T00:00:00`).getTime() / 1000),
+    end: null,
+  }), [form.start_date]);
 
   const toolbarExtras = (
     <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
@@ -521,10 +451,10 @@ const Backtesting = () => {
         onSelect={(l) => set('position_size', l)}
       />
       <PeriodPicker
-        startDate={form.start_date} endDate={form.end_date}
-        onChange={(s, e) => setForm((f) => ({ ...f, start_date: s, end_date: e }))}
-        onValidatePeriod={(s, e) => {
-          setForm((f) => ({ ...f, start_date: s, end_date: e }));
+        startDate={form.start_date}
+        onChange={(s) => setForm((f) => ({ ...f, start_date: s }))}
+        onValidateStart={(s) => {
+          setForm((f) => ({ ...f, start_date: s }));
           setJumpToStartSignal((n) => n + 1);
         }}
         isEn={isEn}

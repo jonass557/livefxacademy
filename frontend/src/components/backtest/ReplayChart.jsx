@@ -71,6 +71,7 @@ export default function ReplayChart({
   const balanceRef = useRef(initialBalance);
   const indicatorPanesRef = useRef({});
   const lastJumpSignalRef = useRef(0);
+  const pendingCutToStartRef = useRef(false);
 
   const [mode, setMode] = useState('full');       // 'full' | 'replay'
   const [playing, setPlaying] = useState(false);
@@ -175,16 +176,20 @@ export default function ReplayChart({
     }
   }, [lot]);
 
-  // Bornes de période
+  // Bornes de période (date de début choisie -> fin ouverte jusqu'à aujourd'hui)
   const { startIdx, endIdx } = useMemo(() => {
     let s = 0, e = (candles?.length || 1) - 1;
     if (candles?.length && periodBounds) {
-      s = candles.findIndex((c) => c.time >= periodBounds.start);
-      if (s < 0) s = 0;
-      for (let i = candles.length - 1; i >= 0; i--) {
-        if (candles[i].time <= periodBounds.end) { e = i; break; }
+      if (periodBounds.start != null) {
+        s = candles.findIndex((c) => c.time >= periodBounds.start);
+        if (s < 0) s = 0;
       }
-      if (e < s) e = candles.length - 1;
+      if (periodBounds.end != null) {
+        for (let i = candles.length - 1; i >= 0; i--) {
+          if (candles[i].time <= periodBounds.end) { e = i; break; }
+        }
+        if (e < s) e = candles.length - 1;
+      }
     }
     return { startIdx: s, endIdx: e };
   }, [candles, periodBounds]);
@@ -275,19 +280,25 @@ export default function ReplayChart({
     });
   }, []);
 
-  // Délimitation verticale de la période
+  // Délimitation verticale de la date de début choisie
   const drawPeriodBounds = useCallback(() => {
     const chart = chartRef.current;
     if (!chart || !periodBounds || !candles?.length) return;
     try {
       chart.removeOverlay({ groupId: 'bounds' });
       const first = candles[0].time, lastT = candles[candles.length - 1].time;
-      for (const [key, t] of [['start', periodBounds.start], ['end', periodBounds.end]]) {
-        if (t < first || t > lastT) continue;
+      if (periodBounds.start != null && periodBounds.start >= first && periodBounds.start <= lastT) {
         chart.createOverlay({
           name: 'verticalStraightLine', groupId: 'bounds', lock: true,
-          points: [{ timestamp: t * 1000 }],
-          styles: { line: { color: key === 'start' ? '#3b82f6' : '#a855f7', size: 1, style: 'dashed' } },
+          points: [{ timestamp: periodBounds.start * 1000 }],
+          styles: { line: { color: '#3b82f6', size: 1, style: 'dashed' } },
+        });
+      }
+      if (periodBounds.end != null && periodBounds.end >= first && periodBounds.end <= lastT) {
+        chart.createOverlay({
+          name: 'verticalStraightLine', groupId: 'bounds', lock: true,
+          points: [{ timestamp: periodBounds.end * 1000 }],
+          styles: { line: { color: '#a855f7', size: 1, style: 'dashed' } },
         });
       }
     } catch (_) {}
@@ -687,12 +698,11 @@ export default function ReplayChart({
     toast.info('Affichage complet restauré');
   };
 
-  // Pointer le graphique à la date de départ choisie (Année/Mois/Jour) tout en gardant tout l'historique antérieur
+  // Pointer et couper le graphique EXACTEMENT à la date de début choisie tout en conservant tout l'historique antérieur
   const jumpToStartDate = useCallback((autoPlay = false) => {
     const chart = chartRef.current;
     if (!chart || !klineData.length) return;
-    const minSafeBars = Math.min(30, klineData.length - 1);
-    const from = Math.max(startIdx, minSafeBars);
+    const from = startIdx > 0 ? startIdx : Math.min(20, klineData.length - 1);
     chart.applyNewData(klineData.slice(0, from + 1));
     chart.setBarSpace?.(9);
     chart.scrollToRealTime?.();
@@ -701,18 +711,18 @@ export default function ReplayChart({
     setIndex(from);
     setCutIndex(from);
     cutIndexRef.current = from;
+    setIsCutting(false);
+    isCuttingRef.current = false;
     setMode('replay');
     setPlaying(autoPlay);
     syncTradingOverlays();
     if (!autoPlay) {
       const targetTs = klineData[from]?.timestamp || (klineData[from]?.time * 1000);
-      const endTs = klineData[endIdx]?.timestamp || (klineData[endIdx]?.time * 1000);
       if (targetTs) {
-        const endStr = endTs ? fmtDateLong(endTs / 1000) : '';
         toast.success(
           isEnglish
-            ? `📅 Period set: ${fmtDateLong(targetTs / 1000)}${endStr ? ` → ${endStr}` : ''}. Press Play to start replay.`
-            : `📅 Période prête : ${fmtDateLong(targetTs / 1000)}${endStr ? ` → ${endStr}` : ''} (historique antérieur conservé). Cliquez sur Play pour lancer.`
+            ? `✂️ Chart cut exactly at ${fmtDateLong(targetTs / 1000)}. Analyze the chart, then press Play to start Replay.`
+            : `✂️ Graphique coupé exactement au ${fmtDateLong(targetTs / 1000)}. Faites votre analyse puis appuyez sur Play pour lancer le Replay.`
         );
       }
     }
@@ -729,13 +739,20 @@ export default function ReplayChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replaySignal]);
 
-  // Dès que l'utilisateur valide une date (Année, Mois, Jour) dans le sélecteur Date, pointer immédiatement le graphique à cette date
+  // Dès que l'utilisateur choisit une date de début, mémoriser la coupe et l'appliquer dès que les bougies correspondantes sont chargées
   useEffect(() => {
-    if (jumpToStartSignal > 0 && klineData.length && jumpToStartSignal !== lastJumpSignalRef.current) {
+    if (jumpToStartSignal > 0 && jumpToStartSignal !== lastJumpSignalRef.current) {
       lastJumpSignalRef.current = jumpToStartSignal;
+      pendingCutToStartRef.current = true;
+    }
+  }, [jumpToStartSignal]);
+
+  useEffect(() => {
+    if (!loading && pendingCutToStartRef.current && klineData.length && chartRef.current) {
+      pendingCutToStartRef.current = false;
       jumpToStartDate(false);
     }
-  }, [jumpToStartSignal, klineData, jumpToStartDate]);
+  }, [jumpToStartSignal, loading, klineData, jumpToStartDate]);
 
   // Boucle de lecture Replay (avancer / reculer selon vitesse choisie)
   useEffect(() => {
@@ -1275,11 +1292,11 @@ export default function ReplayChart({
                       </div>
                     )}
 
-                    {/* Dates Début / Fin (Période) + Lot */}
+                    {/* Date de début + Lot */}
                     {toolbarExtras && (
                       <div className="space-y-1.5 border-t border-border/60 pt-2">
                         <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                          {isEnglish ? 'Backtest Period & Lot' : 'Dates de début / fin & Lot'}
+                          {isEnglish ? 'Start Date (Cut) & Lot' : 'Date de début (Coupe) & Lot'}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {toolbarExtras}
