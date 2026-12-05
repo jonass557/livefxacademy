@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { toast } from 'sonner';
 import api, { API_URL } from '../../lib/api';
 import { demoApi } from '../../lib/demoApi';
 import { useLanguageStore } from '../../store/languageStore';
@@ -21,10 +22,10 @@ import TextToolbar from './TextToolbar';
 import {
   AlignLeft, AlignCenter, AlignRight, Bold,
   Slash, PenLine, MoveUpRight, Minus, SeparatorVertical, Tag,
-  Equal, AlignJustify, Square, Type, Eraser, ChevronDown, ChevronLeft, ChevronRight, Pencil, FunctionSquare,
+  Equal, AlignJustify, Square, Type, Eraser, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Pencil, FunctionSquare,
   ArrowRight, ArrowUpRight, MapPin, ArrowUp, ArrowDown, TrendingUp, TrendingDown,
   Paintbrush, Waves, GitCommit, Grid, Palette, RotateCcw, Settings, X, Check,
-  Trash2, Clock, Route, Bell, BellRing, Volume2, Plus, Mail,
+  Trash2, Clock, Route, Bell, BellRing, Volume2, Plus, Mail, Layers, Clipboard, Table2,
 } from 'lucide-react';
 
 // ---- Store réactif du dernier prix et des bougies pour l'évolution dynamique des trades (Positions Long/Short TradingView) ----
@@ -4476,6 +4477,63 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     });
   }, [chartRef]);
 
+  const listDrawings = useCallback(() => {
+    const chart = chartRef?.current;
+    if (!chart) return [];
+    const items = [];
+    activeOverlayIdsRef.current.forEach((id) => {
+      try {
+        const ov = chart.getOverlayById?.(id);
+        if (ov) items.push(ov);
+      } catch (_) {}
+    });
+    return items;
+  }, [chartRef]);
+
+  const pasteCopiedOverlay = useCallback((targetPoint = null) => {
+    const chart = chartRef?.current;
+    if (!chart) return false;
+    try {
+      const raw = localStorage.getItem('lfx_clipboard_overlay_v1');
+      if (!raw) return false;
+      const payload = JSON.parse(raw);
+      if (!payload?.name || !Array.isArray(payload.points) || !payload.points.length) return false;
+
+      const basePt = payload.points[0];
+      const dVal = (targetPoint?.value != null && basePt?.value != null) ? (Number(targetPoint.value) - Number(basePt.value)) : 0;
+      const dTs = (targetPoint?.timestamp != null && basePt?.timestamp != null) ? (Number(targetPoint.timestamp) - Number(basePt.timestamp)) : 0;
+      const dIdx = (targetPoint?.dataIndex != null && basePt?.dataIndex != null) ? (Number(targetPoint.dataIndex) - Number(basePt.dataIndex)) : 0;
+
+      const shiftedPoints = payload.points.map((pt) => {
+        const next = { ...pt };
+        if (next.value != null && Number.isFinite(dVal)) next.value = Number(next.value) + dVal;
+        if (next.timestamp != null && Number.isFinite(dTs) && dTs !== 0) next.timestamp = Number(next.timestamp) + dTs;
+        if (next.dataIndex != null && Number.isFinite(dIdx) && dIdx !== 0) next.dataIndex = Number(next.dataIndex) + dIdx;
+        return next;
+      });
+
+      const id = createDrawing(payload.name, {
+        points: shiftedPoints,
+        styles: payload.styles ? JSON.parse(JSON.stringify(payload.styles)) : undefined,
+        extendData: payload.extendData ? JSON.parse(JSON.stringify(payload.extendData)) : undefined,
+      });
+      if (id) {
+        drawingOverlayIdRef.current = null;
+        const pastedOv = chart.getOverlayById?.(id);
+        if (pastedOv) {
+          if (typeof pastedOv.forceComplete === 'function') {
+            try { pastedOv.forceComplete(); } catch (_) {}
+          }
+          setActiveSelectedOverlayId(id);
+          setSelectedOverlay(pastedOv);
+        }
+        setTimeout(() => saveDrawings(), 50);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }, [chartRef, createDrawing, saveDrawings]);
+
   useEffect(() => {
     setDrawingCount(activeOverlayIdsRef.current.size);
   }, [historyState, selectedOverlay]);
@@ -4491,6 +4549,8 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     restoreDrawings,
     undoDrawing,
     redoDrawing,
+    listDrawings,
+    pasteCopiedOverlay,
     canUndo: historyState.canUndo,
     canRedo: historyState.canRedo,
     magnetMode,
@@ -8270,43 +8330,619 @@ export function CreatePriceAlertDialog({
 }
 
 /**
- * Menu contextuel TradingView au clic droit sur le graphique.
+ * Modal Table View (vue tabulaire OHLCV TradingView des bougies du graphique)
  */
-export function ChartContextMenu({ menu, onClose, onAddAlert, alertsManager, isEnglish = false }) {
-  if (!menu || !menu.visible) return null;
+export function ChartTableViewModal({ open, onClose, candles = [], symbol = '', digits = 5, isEnglish = false }) {
+  if (!open) return null;
+  const rows = Array.isArray(candles) ? [...candles].slice(-250).reverse() : [];
 
-  const detectedType = alertsManager?.detectLevelType && menu.price != null
-    ? alertsManager.detectLevelType(menu.price, '', null)
-    : 'price';
+  const handleExportCsv = () => {
+    try {
+      const header = 'Time,Open,High,Low,Close,Volume\n';
+      const body = rows.map((c) => {
+        const ts = c.timestamp || (c.time ? c.time * 1000 : 0);
+        const dt = ts ? new Date(ts).toISOString() : '';
+        return `${dt},${c.open},${c.high},${c.low},${c.close},${c.volume ?? 0}`;
+      }).join('\n');
+      const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${String(symbol || 'chart').replace(/[^a-zA-Z0-9_-]/g, '_')}_table.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (_) {}
+  };
 
   return (
     <div
-      className="fixed z-[110] min-w-[220px] rounded-lg border border-slate-700 bg-slate-900/95 text-slate-100 shadow-2xl p-1 backdrop-blur-md select-none animate-in fade-in zoom-in-95 duration-100"
-      style={{ top: `${menu.y}px`, left: `${menu.x}px` }}
-      onClick={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/55 backdrop-blur-xs p-2 sm:p-4"
+      onClick={onClose}
     >
+      <div
+        className="w-full max-w-3xl max-h-[82vh] flex flex-col rounded-xl border bg-popover text-popover-foreground shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-4 py-2.5 border-b">
+          <div className="flex items-center gap-2">
+            <Table2 className="w-4 h-4 text-primary" />
+            <span className="text-sm font-bold">
+              {isEnglish ? `Table view — ${symbol}` : `Vue tableau — ${symbol}`}
+            </span>
+            <span className="text-xs text-muted-foreground">({rows.length} {isEnglish ? 'bars' : 'bougies'})</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={handleExportCsv}>
+              CSV
+            </Button>
+            <button type="button" onClick={onClose} className="p-1 rounded hover:bg-muted">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-auto">
+          <table className="w-full text-xs font-mono border-collapse">
+            <thead className="sticky top-0 bg-muted/95 backdrop-blur border-b text-left text-[11px] text-muted-foreground">
+              <tr>
+                <th className="py-2 px-3">{isEnglish ? 'Date / Time' : 'Date / Heure'}</th>
+                <th className="py-2 px-2 text-right">Open</th>
+                <th className="py-2 px-2 text-right">High</th>
+                <th className="py-2 px-2 text-right">Low</th>
+                <th className="py-2 px-2 text-right">Close</th>
+                <th className="py-2 px-3 text-right">Vol</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c, idx) => {
+                const ts = c.timestamp || (c.time ? c.time * 1000 : 0);
+                const isUp = Number(c.close) >= Number(c.open);
+                return (
+                  <tr key={`${ts}-${idx}`} className="border-b border-border/40 hover:bg-muted/40">
+                    <td className="py-1.5 px-3 text-muted-foreground whitespace-nowrap">
+                      {ts ? new Date(ts).toLocaleString(isEnglish ? 'en-US' : 'fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
+                    </td>
+                    <td className="py-1.5 px-2 text-right">{Number(c.open).toFixed(digits)}</td>
+                    <td className="py-1.5 px-2 text-right text-emerald-500">{Number(c.high).toFixed(digits)}</td>
+                    <td className="py-1.5 px-2 text-right text-red-500">{Number(c.low).toFixed(digits)}</td>
+                    <td className={`py-1.5 px-2 text-right font-bold ${isUp ? 'text-emerald-500' : 'text-red-500'}`}>
+                      {Number(c.close).toFixed(digits)}
+                    </td>
+                    <td className="py-1.5 px-3 text-right text-muted-foreground">{Math.round(c.volume || 0)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Dialogue rapide d'ordre pré-rempli depuis le clic droit ("Add order on SYMBOL at PRICE...")
+ */
+export function ChartQuickOrderModal({
+  open,
+  onClose,
+  symbol = '',
+  initialPrice = null,
+  currentPrice = null,
+  digits = 5,
+  onSubmitOrder,
+  isEnglish = false,
+}) {
+  const [side, setSide] = useState('BUY');
+  const [orderKind, setOrderKind] = useState('limit'); // 'limit' | 'stop' | 'market'
+  const [price, setPrice] = useState('');
+  const [volume, setVolume] = useState('1');
+  const [sl, setSl] = useState('');
+  const [tp, setTp] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const pNum = Number(initialPrice);
+    const curNum = Number(currentPrice);
+    if (Number.isFinite(pNum) && pNum > 0) {
+      setPrice(pNum.toFixed(digits));
+      if (Number.isFinite(curNum) && curNum > 0) {
+        if (pNum < curNum) {
+          setSide('BUY');
+          setOrderKind('limit');
+        } else {
+          setSide('SELL');
+          setOrderKind('limit');
+        }
+      }
+    }
+    setSl('');
+    setTp('');
+  }, [open, initialPrice, currentPrice, digits]);
+
+  if (!open) return null;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const vol = Math.max(0.01, Number(volume) || 1);
+    const targetP = Number(price);
+    if (orderKind !== 'market' && (!Number.isFinite(targetP) || targetP <= 0)) return;
+    setSubmitting(true);
+    try {
+      const pendingType = orderKind === 'market'
+        ? null
+        : `${side}_${orderKind.toUpperCase()}`; // BUY_LIMIT / BUY_STOP / SELL_LIMIT / SELL_STOP
+      await onSubmitOrder?.({
+        mode: orderKind === 'market' ? 'market' : 'pending',
+        side: side.toLowerCase(),
+        pendingType,
+        volume: vol,
+        price: targetP,
+        sl: sl ? Number(sl) : null,
+        tp: tp ? Number(tp) : null,
+      });
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/55 backdrop-blur-xs p-3"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-sm rounded-xl border bg-popover text-popover-foreground shadow-2xl p-4 space-y-3"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b pb-2">
+          <span className="text-sm font-bold">
+            {isEnglish ? `New Order — ${symbol}` : `Nouvel ordre — ${symbol}`}
+          </span>
+          <button type="button" onClick={onClose} className="p-1 rounded hover:bg-muted">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setSide('BUY')}
+              className={`h-8 rounded-md font-bold transition-colors ${side === 'BUY' ? 'bg-emerald-600 text-white' : 'border hover:bg-muted'}`}
+            >
+              Buy
+            </button>
+            <button
+              type="button"
+              onClick={() => setSide('SELL')}
+              className={`h-8 rounded-md font-bold transition-colors ${side === 'SELL' ? 'bg-red-600 text-white' : 'border hover:bg-muted'}`}
+            >
+              Sell
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {['limit', 'stop', 'market'].map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setOrderKind(k)}
+                className={`h-7 rounded-md font-semibold capitalize ${orderKind === k ? 'bg-primary text-primary-foreground' : 'border hover:bg-muted'}`}
+              >
+                {k === 'market' ? (isEnglish ? 'Market' : 'Marché') : k}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {orderKind !== 'market' && (
+              <div>
+                <label className="text-[11px] text-muted-foreground block mb-1">{isEnglish ? 'Price' : 'Prix'}</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  className="w-full h-8 rounded-md border bg-background px-2 font-mono"
+                />
+              </div>
+            )}
+            <div className={orderKind === 'market' ? 'col-span-2' : ''}>
+              <label className="text-[11px] text-muted-foreground block mb-1">{isEnglish ? 'Units / Lots' : 'Volume (Lot)'}</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={volume}
+                onChange={(e) => setVolume(e.target.value)}
+                className="w-full h-8 rounded-md border bg-background px-2 font-mono"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[11px] font-semibold text-red-500 block mb-1">Stop Loss</label>
+              <input
+                type="number"
+                step="any"
+                value={sl}
+                onChange={(e) => setSl(e.target.value)}
+                placeholder={isEnglish ? 'Optional' : 'Optionnel'}
+                className="w-full h-8 rounded-md border border-red-500/40 bg-background px-2 font-mono"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-emerald-500 block mb-1">Take Profit</label>
+              <input
+                type="number"
+                step="any"
+                value={tp}
+                onChange={(e) => setTp(e.target.value)}
+                placeholder={isEnglish ? 'Optional' : 'Optionnel'}
+                className="w-full h-8 rounded-md border border-emerald-500/40 bg-background px-2 font-mono"
+              />
+            </div>
+          </div>
+          <Button type="submit" disabled={submitting} className="w-full h-9 font-bold">
+            {side} {volume} {symbol} {orderKind !== 'market' ? `@ ${price} ${orderKind}` : ''}
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Menu contextuel TradingView exact au clic droit sur le graphique.
+ * Contient toutes les actions : Reset chart view, Copy price, Paste, Add alert, Buy limit/stop, Sell stop/limit,
+ * Add order, Lock vertical cursor line by time, Table view, Object tree, Chart template >, Remove N drawings, Settings...
+ */
+export function ChartContextMenu({
+  menu,
+  onClose,
+  chartRef,
+  overlayManager,
+  currentPrice,
+  onAddAlert,
+  onPlaceQuickOrder,
+  onOpenOrderDialog,
+  onOpenTableView,
+  onOpenObjectTree,
+  onOpenSettings,
+  lockCursorTime = false,
+  onToggleLockCursorTime,
+  chartColors,
+  onApplyStyles,
+  onApplyPreset,
+  onResetStyles,
+  isEnglish = false,
+}) {
+  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const [savedTemplates, setSavedTemplates] = useState(() => {
+    try {
+      const raw = localStorage.getItem('lfx_chart_templates_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch (_) { return []; }
+  });
+
+  useEffect(() => {
+    if (!menu?.visible) setTemplateMenuOpen(false);
+  }, [menu?.visible]);
+
+  if (!menu || !menu.visible) return null;
+
+  const shortSym = String(menu.symbol || 'CHART').replace(/\s*\/\s*/g, '').replace(/^frx/i, '').replace(/^cry/i, '').toUpperCase();
+  const formattedPrice = menu.formattedPrice || (menu.price != null ? String(menu.price) : '0.00');
+  const priceNum = Number(menu.price);
+  const marketNum = Number(currentPrice);
+  const hasMarket = Number.isFinite(marketNum) && marketNum > 0 && Number.isFinite(priceNum);
+
+  const buyOrderKind = hasMarket ? (priceNum < marketNum ? 'limit' : 'stop') : 'limit';
+  const sellOrderKind = hasMarket ? (priceNum > marketNum ? 'limit' : 'stop') : 'stop';
+  const drawingsCount = overlayManager?.drawingCount ?? 0;
+
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const menuLeft = Math.max(8, Math.min(menu.x, vw - 295));
+  const menuTop = Math.max(8, Math.min(menu.y, vh - 460));
+  const subMenuOnLeft = menuLeft + 295 + 195 > vw;
+
+  const itemCls =
+    'flex w-full items-center justify-between gap-3 px-3 py-1.5 text-[12.5px] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-left transition-colors cursor-pointer';
+
+  const handleResetView = () => {
+    const chart = chartRef?.current;
+    if (chart) {
+      try {
+        chart.setBarSpace?.(6);
+        chart.scrollToRealTime?.(150);
+        resetPriceY(chart);
+      } catch (_) {}
+    }
+    onClose();
+  };
+
+  const handleCopyPrice = () => {
+    try {
+      localStorage.setItem('lfx_copied_price_v1', formattedPrice);
+      navigator.clipboard?.writeText?.(formattedPrice).catch(() => {});
+      toast.success(isEnglish ? `Copied price ${formattedPrice}` : `Prix copié : ${formattedPrice}`);
+    } catch (_) {}
+    onClose();
+  };
+
+  const handlePaste = () => {
+    const pasted = overlayManager?.pasteCopiedOverlay?.(menu.point || (menu.price != null ? { value: menu.price } : null));
+    if (pasted) {
+      toast.success(isEnglish ? 'Drawing pasted on chart' : 'Outil collé sur le graphique');
+    } else {
+      const copiedPrice = localStorage.getItem('lfx_copied_price_v1');
+      if (copiedPrice) {
+        toast.info(isEnglish ? `Copied price: ${copiedPrice}` : `Prix dans le presse-papier : ${copiedPrice}`);
+      } else {
+        toast.info(isEnglish ? 'Clipboard is empty' : 'Le presse-papier est vide');
+      }
+    }
+    onClose();
+  };
+
+  const handleSaveChartTemplate = () => {
+    const name = window.prompt(isEnglish ? 'Chart template name:' : 'Nom du modèle de graphique :', `Template ${savedTemplates.length + 1}`);
+    if (!name?.trim()) return;
+    const next = [...savedTemplates, { id: String(Date.now()), name: name.trim(), styles: chartColors }];
+    setSavedTemplates(next);
+    try { localStorage.setItem('lfx_chart_templates_v1', JSON.stringify(next)); } catch (_) {}
+    toast.success(isEnglish ? 'Chart template saved' : 'Modèle de graphique enregistré');
+    onClose();
+  };
+
+  return (
+    <div
+      data-chart-dropdown
+      className="fixed z-[125] w-[286px] max-h-[86vh] overflow-visible rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.16)] py-1.5 select-none animate-in fade-in zoom-in-95 duration-75"
+      style={{ top: `${menuTop}px`, left: `${menuLeft}px` }}
+      onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {/* 1. Reset chart view */}
+      <button type="button" onClick={handleResetView} className={itemCls}>
+        <span className="flex items-center gap-2.5">
+          <RotateCcw className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+          <span>Reset chart view</span>
+        </span>
+        <span className="text-[11px] text-slate-400">Alt + R</span>
+      </button>
+
+      <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+      {/* 2. Copy price & Paste */}
+      <button type="button" onClick={handleCopyPrice} className={itemCls}>
+        <span className="flex items-center gap-2.5">
+          <span className="w-4 shrink-0" />
+          <span className="font-normal">Copy price <span className="font-mono">{formattedPrice}</span></span>
+        </span>
+      </button>
+
+      <button type="button" onClick={handlePaste} className={itemCls}>
+        <span className="flex items-center gap-2.5">
+          <span className="w-4 shrink-0" />
+          <span>Paste</span>
+        </span>
+        <span className="text-[11px] text-slate-400">Ctrl + V</span>
+      </button>
+
+      <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+      {/* 3. Alert & Trading Order shortcuts */}
       <button
+        type="button"
+        onClick={() => { onAddAlert?.(menu.price); onClose(); }}
+        className={itemCls}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <BellRing className="w-4 h-4 text-slate-700 dark:text-slate-200 shrink-0" />
+          <span className="truncate">Add alert on {shortSym} at {formattedPrice}...</span>
+        </span>
+        <span className="text-[11px] text-slate-400 shrink-0">Alt + A</span>
+      </button>
+
+      <button
+        type="button"
         onClick={() => {
-          onAddAlert(menu.price);
+          onPlaceQuickOrder?.({
+            side: 'BUY',
+            orderKind: buyOrderKind,
+            pendingType: buyOrderKind === 'limit' ? 'BUY_LIMIT' : 'BUY_STOP',
+            volume: 1,
+            price: menu.price,
+          });
           onClose();
         }}
-        className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium hover:bg-amber-500/15 hover:text-amber-300 text-left transition-colors cursor-pointer group"
+        className={itemCls}
       >
-        <BellRing className={`w-4 h-4 group-hover:scale-110 transition-transform ${
-          detectedType === 'sl' ? 'text-red-400' : detectedType === 'tp' ? 'text-emerald-400' : 'text-amber-400'
-        }`} />
-        <div className="flex flex-col">
-          <span className="font-semibold">
-            {detectedType === 'sl'
-              ? (isEnglish ? `Add Stop Loss (SL) alert on ${menu.symbol || ''}` : `Ajouter une alerte Stop Loss (SL) sur ${menu.symbol || ''}`)
-              : detectedType === 'tp'
-              ? (isEnglish ? `Add Take Profit (TP) alert on ${menu.symbol || ''}` : `Ajouter une alerte Take Profit (TP) sur ${menu.symbol || ''}`)
-              : (isEnglish ? `Add alert on ${menu.symbol || ''}` : `Ajouter une alerte sur ${menu.symbol || ''}`)}
+        <span className="flex items-center gap-2.5 min-w-0">
+          <ChevronUp className="w-4 h-4 text-slate-700 dark:text-slate-200 shrink-0" />
+          <span className="truncate">Buy 1 {shortSym} @ {formattedPrice} {buyOrderKind}</span>
+        </span>
+        <span className="text-[11px] text-slate-400 shrink-0">Alt + Shift + B</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          onPlaceQuickOrder?.({
+            side: 'SELL',
+            orderKind: sellOrderKind,
+            pendingType: sellOrderKind === 'limit' ? 'SELL_LIMIT' : 'SELL_STOP',
+            volume: 1,
+            price: menu.price,
+          });
+          onClose();
+        }}
+        className={itemCls}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <ChevronDown className="w-4 h-4 text-slate-700 dark:text-slate-200 shrink-0" />
+          <span className="truncate">Sell 1 {shortSym} @ {formattedPrice} {sellOrderKind}</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => { onOpenOrderDialog?.(menu.price); onClose(); }}
+        className={itemCls}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <TrendingUp className="w-4 h-4 text-slate-700 dark:text-slate-200 shrink-0" />
+          <span className="truncate">Add order on {shortSym} at {formattedPrice}...</span>
+        </span>
+        <span className="text-[11px] text-slate-400 shrink-0">Shift + T</span>
+      </button>
+
+      <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+      {/* 4. Lock vertical cursor line by time */}
+      <button
+        type="button"
+        onClick={() => { onToggleLockCursorTime?.(menu); onClose(); }}
+        className={itemCls}
+      >
+        <span className="flex items-center gap-2.5">
+          {lockCursorTime ? (
+            <Check className="w-4 h-4 text-primary shrink-0" />
+          ) : (
+            <span className="w-4 shrink-0" />
+          )}
+          <span className={lockCursorTime ? 'font-semibold text-primary' : ''}>Lock vertical cursor line by time</span>
+        </span>
+      </button>
+
+      <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+      {/* 5. Table view, Object tree, Chart template > */}
+      <button
+        type="button"
+        onClick={() => { onOpenTableView?.(); onClose(); }}
+        className={itemCls}
+      >
+        <span className="flex items-center gap-2.5">
+          <span className="w-4 shrink-0" />
+          <span>Table view</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => { onOpenObjectTree?.(); onClose(); }}
+        className={itemCls}
+      >
+        <span className="flex items-center gap-2.5">
+          <span className="w-4 shrink-0" />
+          <span>Object tree</span>
+        </span>
+      </button>
+
+      <div
+        className="relative"
+        onMouseEnter={() => setTemplateMenuOpen(true)}
+        onMouseLeave={() => setTemplateMenuOpen(false)}
+      >
+        <button
+          type="button"
+          onClick={() => setTemplateMenuOpen((v) => !v)}
+          className={itemCls}
+        >
+          <span className="flex items-center gap-2.5">
+            <span className="w-4 shrink-0" />
+            <span>Chart template</span>
           </span>
-          <span className="text-[11px] text-slate-400 font-mono">
-            @ {menu.formattedPrice || menu.price}
-          </span>
-        </div>
+          <ChevronRight className="w-4 h-4 text-slate-500" />
+        </button>
+
+        {templateMenuOpen && (
+          <div
+            className={`absolute top-0 ${subMenuOnLeft ? 'right-full mr-1' : 'left-full ml-1'} w-52 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl py-1.5 z-[130]`}
+          >
+            <button
+              type="button"
+              onClick={handleSaveChartTemplate}
+              className="flex w-full items-center px-3 py-1.5 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 text-left font-medium"
+            >
+              Save As...
+            </button>
+            <button
+              type="button"
+              onClick={() => { onResetStyles?.(); toast.success(isEnglish ? 'Default template applied' : 'Modèle par défaut appliqué'); onClose(); }}
+              className="flex w-full items-center px-3 py-1.5 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 text-left"
+            >
+              Apply Default
+            </button>
+            <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+            {Array.isArray(DEFAULT_CHART_PRESETS) && DEFAULT_CHART_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  onApplyPreset?.(preset.id);
+                  toast.success(preset.name);
+                  onClose();
+                }}
+                className="flex w-full items-center justify-between px-3 py-1.5 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 text-left truncate"
+              >
+                <span className="truncate">{preset.name}</span>
+              </button>
+            ))}
+            {savedTemplates.length > 0 && (
+              <>
+                <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+                {savedTemplates.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => {
+                      if (tpl.styles) onApplyStyles?.(tpl.styles);
+                      toast.success(tpl.name);
+                      onClose();
+                    }}
+                    className="flex w-full items-center px-3 py-1.5 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 text-left font-medium text-primary truncate"
+                  >
+                    {tpl.name}
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+      {/* 6. Remove N drawings */}
+      <button
+        type="button"
+        onClick={() => {
+          overlayManager?.deleteAllDrawings?.();
+          onClose();
+        }}
+        className={itemCls}
+      >
+        <span className="flex items-center gap-2.5">
+          <span className="w-4 shrink-0" />
+          <span>{drawingsCount > 0 ? `Remove ${drawingsCount} ${drawingsCount === 1 ? 'drawing' : 'drawings'}` : 'Remove drawings'}</span>
+        </span>
+      </button>
+
+      <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+      {/* 7. Settings... */}
+      <button
+        type="button"
+        onClick={() => { onOpenSettings?.(); onClose(); }}
+        className={itemCls}
+      >
+        <span className="flex items-center gap-2.5">
+          <Settings className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+          <span>Settings...</span>
+        </span>
       </button>
     </div>
   );

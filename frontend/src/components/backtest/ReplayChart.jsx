@@ -10,7 +10,8 @@ import {
   useChartStyles, ChartStyleButton, ChartStyleSettingsModal,
   useChartOverlayManager, SelectedOverlayBar, CandleCountdownBadge,
   ChartErrorBoundary, Dropdown, usePriceAlerts, ChartAlertsMenu,
-  CreatePriceAlertDialog, ChartContextMenu, setChartLatestPrice, setChartCandlesData,
+  CreatePriceAlertDialog, ChartContextMenu, ChartTableViewModal, ChartQuickOrderModal,
+  resetPriceY, setChartLatestPrice, setChartCandlesData,
   formatAlertNotificationMessage,
 } from './chartShared';
 import TradingViewNavbar, { getStoredTvSettings } from './TradingViewNavbar';
@@ -128,10 +129,13 @@ export default function ReplayChart({
   const [fullscreen, setFullscreen] = useFullscreen();
   const [tvSettings, setTvSettings] = useState(() => getStoredTvSettings());
 
-  // État du menu contextuel (clic-droit style TradingView) et modal d'alerte Replay
-  const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, price: null, formattedPrice: '', symbol: '' });
+  // État du menu contextuel (clic-droit style TradingView) et modales d'alerte / tableau / ordre rapide Replay
+  const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, price: null, formattedPrice: '', symbol: '', point: null });
   const [alertModalOpen, setAlertModalOpen] = useState(false);
   const [alertTargetPrice, setAlertTargetPrice] = useState('');
+  const [tableViewOpen, setTableViewOpen] = useState(false);
+  const [quickOrderModal, setQuickOrderModal] = useState({ open: false, price: null });
+  const [lockCursorTime, setLockCursorTime] = useState(null);
 
   const {
     styles: chartColors,
@@ -492,19 +496,133 @@ export default function ReplayChart({
 
   const handleContextMenu = useCallback((e) => {
     e.preventDefault();
+    const chart = chartRef.current;
+    const el = containerRef.current;
     const clickedPrice = getPriceFromY(e.clientY);
+    let point = null;
+    if (chart && el) {
+      try {
+        const rect = el.getBoundingClientRect();
+        const res = chart.convertFromPixel?.([{ x: e.clientX - rect.left, y: e.clientY - rect.top }], { paneId: 'candle_pane' });
+        const pt = Array.isArray(res) ? res[0] : res;
+        if (pt) point = pt;
+      } catch (_) {}
+    }
     if (clickedPrice != null) {
       const formatted = clickedPrice.toFixed(priceDigits);
       setContextMenu({
         visible: true,
-        x: Math.min(e.clientX, window.innerWidth - 220),
-        y: Math.min(e.clientY, window.innerHeight - 120),
+        x: e.clientX,
+        y: e.clientY,
         price: clickedPrice,
         formattedPrice: formatted,
-        symbol: symbolName || 'Chart',
+        symbol: symbolName || symbol || 'Chart',
+        point: point ? { ...point, value: point.value ?? clickedPrice } : { value: clickedPrice },
       });
     }
-  }, [getPriceFromY, priceDigits, symbolName]);
+  }, [getPriceFromY, priceDigits, symbol, symbolName]);
+
+  const handleToggleLockCursorTime = useCallback((menuCtx) => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    if (lockCursorTime) {
+      try { chart.removeOverlay?.({ groupId: 'locked_cursor' }); } catch (_) {}
+      setLockCursorTime(null);
+      toast.info(isEnglish ? 'Vertical cursor time unlocked' : 'Curseur vertical temporel déverrouillé');
+      return;
+    }
+    const curr = klineData[indexRef.current] || klineData[klineData.length - 1];
+    const ts = menuCtx?.point?.timestamp || (curr?.timestamp || (curr?.time ? curr.time * 1000 : Date.now()));
+    try {
+      chart.removeOverlay?.({ groupId: 'locked_cursor' });
+      chart.createOverlay({
+        name: 'verticalStraightLine',
+        groupId: 'locked_cursor',
+        lock: true,
+        points: [{ timestamp: ts }],
+        styles: { line: { color: '#2962ff', size: 1, style: 'dashed', dashedValue: [4, 4] } },
+      });
+      setLockCursorTime(ts);
+      toast.success(isEnglish ? 'Vertical cursor line locked by time' : 'Ligne verticale du curseur verrouillée par temps');
+    } catch (_) {}
+  }, [isEnglish, klineData, lockCursorTime]);
+
+  const handlePlaceQuickOrder = useCallback(({ pendingType, volume = 1, price, sl = null, tp = null }) => {
+    const targetPrice = Number(price);
+    if (!Number.isFinite(targetPrice) || targetPrice <= 0) return;
+    const curr = klineData[indexRef.current] || klineData[klineData.length - 1];
+    const normType = String(pendingType || 'BUY_LIMIT').toLowerCase();
+    const newOrder = {
+      id: Date.now(),
+      type: normType,
+      price: targetPrice,
+      lot: Number(volume) || 1,
+      sl: sl != null && Number.isFinite(Number(sl)) ? Number(sl) : null,
+      tp: tp != null && Number.isFinite(Number(tp)) ? Number(tp) : null,
+      createdAtTime: curr?.time || Date.now() / 1000,
+    };
+    const nextPending = [...pendingOrdersRef.current, newOrder];
+    pendingOrdersRef.current = nextPending;
+    setPendingOrders(nextPending);
+    syncTradingOverlays();
+    toast.success(`${normType.replace('_', ' ').toUpperCase()} ${newOrder.lot} @ ${targetPrice.toFixed(priceDigits)}`);
+  }, [klineData, priceDigits, syncTradingOverlays]);
+
+  const handleSubmitQuickOrderModal = useCallback(({ mode, side, pendingType, volume, price, sl, tp }) => {
+    if (mode === 'market') {
+      if (positionRef.current) {
+        toast.error(isEnglish ? 'Close open position first' : 'Une position est déjà ouverte.');
+        return;
+      }
+      const curr = klineData[indexRef.current] || klineData[klineData.length - 1];
+      if (!curr) return;
+      const newPos = {
+        id: Date.now(),
+        side,
+        entryPrice: curr.close,
+        entryTime: curr.time || (curr.timestamp / 1000),
+        lot: Number(volume) || 1,
+        sl: sl != null && Number.isFinite(Number(sl)) ? Number(sl) : null,
+        tp: tp != null && Number.isFinite(Number(tp)) ? Number(tp) : null,
+      };
+      positionRef.current = newPos;
+      setPosition(newPos);
+      syncTradingOverlays();
+      toast.success(`Position ${side.toUpperCase()} @ ${curr.close.toFixed(priceDigits)}`);
+      return;
+    }
+    handlePlaceQuickOrder({ pendingType, volume, price, sl, tp });
+  }, [handlePlaceQuickOrder, isEnglish, klineData, priceDigits, syncTradingOverlays]);
+
+  // Raccourcis clavier TradingView (Alt+R, Alt+A, Shift+T, Alt+Shift+B)
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+      const curr = klineData[indexRef.current] || klineData[klineData.length - 1];
+      if (e.altKey && !e.shiftKey && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        const chart = chartRef.current;
+        if (chart) {
+          chart.setBarSpace?.(6);
+          chart.scrollToRealTime?.(150);
+          resetPriceY(chart);
+        }
+      } else if (e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setAlertTargetPrice(curr?.close ? String(curr.close) : '');
+        setAlertModalOpen(true);
+      } else if (e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        setQuickOrderModal({ open: true, price: curr?.close ?? null });
+      } else if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        if (curr?.close) handlePlaceQuickOrder({ pendingType: 'BUY_LIMIT', volume: 1, price: curr.close });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handlePlaceQuickOrder, klineData]);
 
   // Fermer le menu contextuel lors d'un clic ailleurs
   useEffect(() => {
@@ -1792,15 +1910,48 @@ export default function ReplayChart({
             </div>
           )}
 
-          {/* Menu contextuel TradingView au clic droit */}
+          {/* Menu contextuel TradingView complet au clic droit */}
           <ChartContextMenu
             menu={contextMenu}
             onClose={() => setContextMenu((prev) => ({ ...prev, visible: false }))}
+            chartRef={chartRef}
+            overlayManager={overlayManager}
+            currentPrice={cur?.close}
             onAddAlert={(price) => {
               setAlertTargetPrice(price != null ? String(price) : '');
               setAlertModalOpen(true);
             }}
-            alertsManager={alertsManager}
+            onPlaceQuickOrder={handlePlaceQuickOrder}
+            onOpenOrderDialog={(price) => setQuickOrderModal({ open: true, price })}
+            onOpenTableView={() => setTableViewOpen(true)}
+            onOpenObjectTree={() => window.dispatchEvent(new CustomEvent('lfx-open-object-tree'))}
+            onOpenSettings={() => window.dispatchEvent(new CustomEvent('lfx-open-chart-settings'))}
+            lockCursorTime={Boolean(lockCursorTime)}
+            onToggleLockCursorTime={handleToggleLockCursorTime}
+            chartColors={chartColors}
+            onApplyStyles={applyStyles}
+            onApplyPreset={applyPreset}
+            onResetStyles={resetDefault}
+            isEnglish={isEnglish}
+          />
+
+          <ChartTableViewModal
+            open={tableViewOpen}
+            onClose={() => setTableViewOpen(false)}
+            candles={klineData.slice(0, index + 1)}
+            symbol={symbolName || symbol || 'Chart'}
+            digits={priceDigits}
+            isEnglish={isEnglish}
+          />
+
+          <ChartQuickOrderModal
+            open={quickOrderModal.open}
+            onClose={() => setQuickOrderModal({ open: false, price: null })}
+            symbol={symbolName || symbol || 'Chart'}
+            initialPrice={quickOrderModal.price}
+            currentPrice={cur?.close}
+            digits={priceDigits}
+            onSubmitOrder={handleSubmitQuickOrderModal}
             isEnglish={isEnglish}
           />
 

@@ -214,8 +214,15 @@ export function TradingViewRightBar({
   const isEn = language === 'en';
   const [drawer, setDrawer] = useState(null); // 'watchlist' | 'alerts' | 'objects' | null
 
+  useEffect(() => {
+    const onOpenObjTree = () => setDrawer('objects');
+    window.addEventListener('lfx-open-object-tree', onOpenObjTree);
+    return () => window.removeEventListener('lfx-open-object-tree', onOpenObjTree);
+  }, []);
+
   const activeAlerts = alertsManager?.alerts || [];
   const activeIndList = Object.keys(activeIndicators).filter((k) => activeIndicators[k]);
+  const drawingsList = drawer === 'objects' ? (overlayManager?.listDrawings?.() || []) : [];
 
   return (
     <div className="relative flex shrink-0">
@@ -293,9 +300,32 @@ export function TradingViewRightBar({
                   </div>
                 ))}
                 <div className="text-[10px] font-bold uppercase text-muted-foreground px-1 pt-2">
-                  {isEn ? 'Drawings' : 'Tracés'} ({overlayManager?.drawingCount || 0})
+                  {isEn ? 'Drawings' : 'Tracés'} ({drawingsList.length || overlayManager?.drawingCount || 0})
                 </div>
-                {(overlayManager?.drawingCount || 0) > 0 && (
+                {drawingsList.length > 0 && (
+                  <div className="space-y-1 max-h-56 overflow-y-auto">
+                    {drawingsList.map((ov, i) => (
+                      <div key={ov.id || i} className="flex items-center justify-between gap-1 px-2 py-1 rounded bg-muted/40 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => overlayManager?.setSelectedOverlay?.(ov)}
+                          className="truncate text-left flex-1 font-medium hover:text-primary"
+                        >
+                          {ov.extendData?.text?.trim() || ov.name}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => overlayManager?.deleteOverlay?.(ov)}
+                          className="text-muted-foreground hover:text-destructive p-0.5"
+                          title={isEn ? 'Remove drawing' : 'Supprimer'}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {(drawingsList.length > 0 || (overlayManager?.drawingCount || 0) > 0) && (
                   <button
                     type="button"
                     onClick={() => overlayManager?.deleteAllDrawings?.()}

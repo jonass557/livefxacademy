@@ -454,12 +454,22 @@ export default function TradingViewNavbar({
     }
   };
 
-  // Ouvrir les paramètres TradingView
+  // Ouvrir les paramètres TradingView (bouton ou événement du menu contextuel clic droit)
   const openSettings = () => {
     setDraftTvSettings(tvSettings);
     setDraftColors(chartColors || getStoredChartStyles());
     setSettingsOpen(true);
   };
+
+  useEffect(() => {
+    const onOpenSettingsEvent = () => {
+      setDraftTvSettings(tvSettings);
+      setDraftColors(chartColors || getStoredChartStyles());
+      setSettingsOpen(true);
+    };
+    window.addEventListener('lfx-open-chart-settings', onOpenSettingsEvent);
+    return () => window.removeEventListener('lfx-open-chart-settings', onOpenSettingsEvent);
+  }, [tvSettings, chartColors]);
 
   const applySettingsLive = (nextColors, nextTv) => {
     if (nextColors) {

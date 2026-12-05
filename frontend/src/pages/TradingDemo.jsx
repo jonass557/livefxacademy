@@ -137,6 +137,8 @@ export default function TradingDemo() {
       positions={positions}
       orders={orders}
       onOpenTrade={() => setActiveTab('trade')}
+      onPlaceMarket={onMarket}
+      onPlacePending={onPending}
     />
   );
   const ticketEl = (
