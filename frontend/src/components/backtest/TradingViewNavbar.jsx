@@ -835,7 +835,8 @@ export default function TradingViewNavbar({
       {/* ==================== DROPDOWN 3: SWITCH DATA (Technicals, Seasonals, News, Community) ==================== */}
       {switchMenuOpen && (
         <div
-          className="fixed z-[110] mt-1 ml-12 w-52 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100"
+          data-chart-dropdown
+          className="fixed z-[120] mt-1 ml-2 sm:ml-12 w-52 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100"
           style={{ top: '44px', left: '16px' }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -872,8 +873,9 @@ export default function TradingViewNavbar({
       {/* ==================== DROPDOWN 5: TIMEFRAMES ==================== */}
       {tfMenuOpen && (
         <div
-          className="fixed z-[110] w-60 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-100"
-          style={{ top: '46px', left: '130px' }}
+          data-chart-dropdown
+          className="fixed z-[120] left-2 sm:left-[130px] w-60 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-100"
+          style={{ top: '46px' }}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="text-[10px] font-semibold uppercase text-muted-foreground px-1 mb-1">

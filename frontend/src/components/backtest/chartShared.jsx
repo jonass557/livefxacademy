@@ -3265,17 +3265,37 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
   useEffect(() => { selectedOverlayRef.current = selectedOverlay; }, [selectedOverlay]);
 
   const targetSymbol = options?.symbol || 'GLOBAL';
-  const getStorageKey = useCallback(() => {
-    const sym = String(targetSymbol || 'GLOBAL').toUpperCase().replace(/[\/\s_-]/g, '');
+  const targetTimeframe = options?.timeframe || '';
+  const getStorageKey = useCallback((symOverride = targetSymbol) => {
+    const rawSym = String(symOverride || 'GLOBAL').toUpperCase().replace(/[\/\s_-]/g, '');
+    const sym = rawSym.replace(/^(FRX|CRY)/i, '') || rawSym;
     let uid = 'guest';
     try { uid = useAuthStore.getState().user?.id || 'guest'; } catch (_) {}
     return `lfx_chart_drawings_${uid}_${sym}`;
   }, [targetSymbol]);
 
-  const saveDrawings = useCallback(() => {
+  const getLegacyStorageKey = useCallback((symOverride = targetSymbol) => {
+    const rawSym = String(symOverride || 'GLOBAL').toUpperCase().replace(/[\/\s_-]/g, '');
+    let uid = 'guest';
+    try { uid = useAuthStore.getState().user?.id || 'guest'; } catch (_) {}
+    return `lfx_chart_drawings_${uid}_${rawSym}`;
+  }, [targetSymbol]);
+
+  const saveDrawingsForKey = useCallback((storageKey) => {
     const chart = chartRef?.current;
-    if (!chart) return;
+    if (!chart || !storageKey) return;
     const drawings = [];
+    let dataList = [];
+    let barStepMs = 3600000;
+    try {
+      dataList = chart.getDataList?.() || [];
+      if (dataList.length >= 2) {
+        const tA = dataList[dataList.length - 2]?.timestamp;
+        const tB = dataList[dataList.length - 1]?.timestamp;
+        if (tA != null && tB != null && tB > tA) barStepMs = tB - tA;
+      }
+    } catch (_) {}
+
     activeOverlayIdsRef.current.forEach((id) => {
       try {
         const ov = chart.getOverlayById?.(id);
@@ -3287,11 +3307,24 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             const txt = typeof ov.extendData === 'string' ? ov.extendData : (ov.extendData?.text || '');
             if (!String(txt).trim() && ov.extendData?.isNew) return;
           }
-          const cleanPoints = ov.points.map((pt) => ({
-            ...(pt.timestamp != null ? { timestamp: pt.timestamp } : {}),
-            ...(pt.dataIndex != null && pt.timestamp == null ? { dataIndex: pt.dataIndex } : {}),
-            value: pt.value,
-          }));
+          const cleanPoints = ov.points.map((pt) => {
+            let resolvedTs = pt.timestamp;
+            if (resolvedTs == null && pt.dataIndex != null && dataList.length > 0) {
+              if (pt.dataIndex >= 0 && pt.dataIndex < dataList.length) {
+                resolvedTs = dataList[pt.dataIndex]?.timestamp;
+              } else if (pt.dataIndex >= dataList.length) {
+                const lastBar = dataList[dataList.length - 1];
+                if (lastBar?.timestamp != null) {
+                  resolvedTs = lastBar.timestamp + (pt.dataIndex - (dataList.length - 1)) * barStepMs;
+                }
+              }
+            }
+            return {
+              ...(resolvedTs != null ? { timestamp: resolvedTs } : {}),
+              ...(pt.dataIndex != null && resolvedTs == null ? { dataIndex: pt.dataIndex } : {}),
+              value: pt.value,
+            };
+          });
           drawings.push({
             id: ov.id,
             name: ov.name,
@@ -3304,7 +3337,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     });
     try {
       const json = JSON.stringify(drawings);
-      localStorage.setItem(getStorageKey(), json);
+      localStorage.setItem(storageKey, json);
       if (!isApplyingHistoryRef.current) {
         const stack = historyStackRef.current;
         const idx = historyIndexRef.current;
@@ -3321,7 +3354,11 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         }
       }
     } catch (_) {}
-  }, [chartRef, getStorageKey]);
+  }, [chartRef]);
+
+  const saveDrawings = useCallback(() => {
+    saveDrawingsForKey(getStorageKey());
+  }, [saveDrawingsForKey, getStorageKey]);
 
   useEffect(() => {
     if (chartRef?.current) {
@@ -3368,13 +3405,22 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     setSelectedOverlay(null);
   }, [chartRef, getStorageKey]);
 
-  // Restauration automatique des dessins enregistrés pour ce symbole et cet utilisateur
+  // Restauration automatique des dessins enregistrés pour ce symbole et cet utilisateur (quel que soit le timeframe)
   const restoreDrawings = useCallback(() => {
     const chart = chartRef?.current;
     if (!chart) return;
     chart._lfxSaveDrawings = saveDrawings;
     try {
-      const raw = localStorage.getItem(getStorageKey());
+      const primaryKey = getStorageKey();
+      const legacyKey = getLegacyStorageKey();
+      let raw = localStorage.getItem(primaryKey);
+      if ((!raw || raw === '[]') && legacyKey !== primaryKey) {
+        const legacyRaw = localStorage.getItem(legacyKey);
+        if (legacyRaw && legacyRaw !== '[]') {
+          raw = legacyRaw;
+          try { localStorage.setItem(primaryKey, legacyRaw); } catch (_) {}
+        }
+      }
       if (!raw) return;
       const list = JSON.parse(raw);
       if (Array.isArray(list)) {
@@ -3420,25 +3466,31 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         });
       }
     } catch (_) {}
-  }, [chartRef, getStorageKey, deleteOverlay, saveDrawings]);
+  }, [chartRef, getStorageKey, getLegacyStorageKey, deleteOverlay, saveDrawings]);
 
-  // Restauration au montage et lors du changement de symbole (avec plusieurs passes après chargement des bougies)
+  // Restauration au montage et lors du changement de symbole ou de timeframe (avec sauvegarde préalable du symbole précédent)
   useEffect(() => {
     const chart = chartRef?.current;
+    const currentKey = getStorageKey();
     if (chart) {
       activeOverlayIdsRef.current.clear();
       try { chart.removeOverlay({ groupId: 'draw' }); } catch (_) {}
       setSelectedOverlay(null);
     }
-    const t1 = setTimeout(() => restoreDrawings(), 120);
-    const t2 = setTimeout(() => restoreDrawings(), 550);
-    const t3 = setTimeout(() => restoreDrawings(), 1400);
+    const t1 = setTimeout(() => restoreDrawings(), 80);
+    const t2 = setTimeout(() => restoreDrawings(), 350);
+    const t3 = setTimeout(() => restoreDrawings(), 1000);
+    const t4 = setTimeout(() => restoreDrawings(), 2200);
     return () => {
+      if (activeOverlayIdsRef.current.size > 0) {
+        saveDrawingsForKey(currentKey);
+      }
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
+      clearTimeout(t4);
     };
-  }, [restoreDrawings, targetSymbol, chartRef]);
+  }, [restoreDrawings, getStorageKey, saveDrawingsForKey, targetSymbol, targetTimeframe, chartRef]);
 
   // Sauvegarde préventive à la fermeture ou déconnexion
   useEffect(() => {

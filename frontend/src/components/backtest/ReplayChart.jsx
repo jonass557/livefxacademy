@@ -146,7 +146,11 @@ export default function ReplayChart({
     setOpen: setStyleModalOpen,
   } = useChartStyles(chartRef);
 
-  const overlayManager = useChartOverlayManager(chartRef, containerRef, { symbol: symbolName || 'REPLAY', alertsManager });
+  const overlayManager = useChartOverlayManager(chartRef, containerRef, { symbol: symbolName || symbol || 'REPLAY', timeframe, alertsManager });
+  const restoreDrawingsRef = useRef(overlayManager.restoreDrawings);
+  restoreDrawingsRef.current = overlayManager.restoreDrawings;
+  const saveDrawingsRef = useRef(overlayManager.saveDrawings);
+  saveDrawingsRef.current = overlayManager.saveDrawings;
 
   const klineData = useMemo(
     () => (candles || []).map((c) => ({
@@ -661,6 +665,7 @@ export default function ReplayChart({
 
     drawPeriodBounds();
     syncTradingOverlays();
+    setTimeout(() => restoreDrawingsRef.current?.(), 30);
 
     toast.success(
       `✂️ Graphique coupé au ${fmtDateLong(targetTimestamp / 1000)}. Vous pouvez faire votre analyse, puis lancer le Replay.`
@@ -679,6 +684,8 @@ export default function ReplayChart({
     chart.setPriceVolumePrecision?.(priceDigits, 0);
     chart.applyNewData(klineData);
     drawPeriodBounds();
+    setTimeout(() => restoreDrawingsRef.current?.(), 40);
+    setTimeout(() => restoreDrawingsRef.current?.(), 220);
 
     indexRef.current = klineData.length - 1;
     setIndex(klineData.length - 1);
@@ -719,6 +726,7 @@ export default function ReplayChart({
     });
 
     return () => {
+      try { saveDrawingsRef.current?.(); } catch (_) {}
       unbindMT4?.();
       try {
         crosshairUnsub?.();
@@ -813,6 +821,7 @@ export default function ReplayChart({
     setIndex(klineData.length - 1);
     setMode('full');
     syncTradingOverlays();
+    setTimeout(() => restoreDrawingsRef.current?.(), 30);
     toast.info('Affichage complet restauré');
   };
 
@@ -834,6 +843,7 @@ export default function ReplayChart({
     setMode('replay');
     setPlaying(autoPlay);
     syncTradingOverlays();
+    setTimeout(() => restoreDrawingsRef.current?.(), 30);
     if (!autoPlay) {
       const targetTs = klineData[from]?.timestamp || (klineData[from]?.time * 1000);
       if (targetTs) {
@@ -966,6 +976,7 @@ export default function ReplayChart({
     setIndex(klineData.length - 1);
     setMode('full');
     syncTradingOverlays();
+    setTimeout(() => restoreDrawingsRef.current?.(), 30);
     toast.info(isEnglish ? 'Chart restored to its initial state' : 'Graphique remis à son état initial');
   };
 

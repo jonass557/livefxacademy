@@ -87,7 +87,9 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     setOpen: setStyleModalOpen,
   } = useChartStyles(chartRef);
 
-  const overlayManager = useChartOverlayManager(chartRef, containerRef, { symbol, alertsManager });
+  const overlayManager = useChartOverlayManager(chartRef, containerRef, { symbol, timeframe, alertsManager });
+  const restoreDrawingsRef = useRef(overlayManager.restoreDrawings);
+  restoreDrawingsRef.current = overlayManager.restoreDrawings;
 
   // Synchronisation des lignes d'Entrée, Stop Loss (SL) et Take Profit (TP) des positions et ordres démo actifs
   useEffect(() => {
@@ -331,9 +333,11 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
       chartRef.current.applyNewData(preloaded);
       chartRef.current.setBarSpace?.(9);
       chartRef.current.scrollToRealTime?.();
+      restoreDrawingsRef.current?.();
       requestAnimationFrame(() => {
         chartRef.current?.resize();
         chartRef.current?.scrollToRealTime?.();
+        restoreDrawingsRef.current?.();
       });
       setLoading(false);
     }
@@ -391,7 +395,11 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             chartRef.current.scrollToRealTime?.();
             lastRef.current = kline[kline.length - 1] || null;
             try { sessionStorage.setItem(cacheKey, JSON.stringify(kline)); } catch (_) {}
-            requestAnimationFrame(() => chartRef.current?.resize());
+            restoreDrawingsRef.current?.();
+            requestAnimationFrame(() => {
+              chartRef.current?.resize();
+              restoreDrawingsRef.current?.();
+            });
           } else {
             // Background sync silencieux : ne pas écraser la bougie active si le tick live est en avance
             const latest = kline[kline.length - 1];
