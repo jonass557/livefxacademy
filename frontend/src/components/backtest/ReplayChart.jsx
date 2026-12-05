@@ -73,6 +73,8 @@ export default function ReplayChart({
   const indicatorPanesRef = useRef({});
   const lastJumpSignalRef = useRef(0);
   const pendingCutToStartRef = useRef(false);
+  const activeReplayTimeRef = useRef(null);
+  const lastSymbolRef = useRef(symbol);
 
   const [mode, setMode] = useState('full');       // 'full' | 'replay'
   const [playing, setPlaying] = useState(false);
@@ -652,6 +654,7 @@ export default function ReplayChart({
     setCutIndex(targetIdx);
     indexRef.current = targetIdx;
     setIndex(targetIdx);
+    activeReplayTimeRef.current = klineData[targetIdx]?.time ?? Math.floor(targetTimestamp / 1000);
 
     // Suppression de la ligne de prévisualisation : aucune ligne de coupe ne reste sur le graphique
     chart.removeOverlay({ groupId: 'cut_preview' });
@@ -682,19 +685,57 @@ export default function ReplayChart({
     chart.setStyles(buildKLineStyles(chartColors));
     const unbindMT4 = configureMT4Chart(chart);
     chart.setPriceVolumePrecision?.(priceDigits, 0);
-    chart.applyNewData(klineData);
-    drawPeriodBounds();
-    setTimeout(() => restoreDrawingsRef.current?.(), 40);
-    setTimeout(() => restoreDrawingsRef.current?.(), 220);
 
-    indexRef.current = klineData.length - 1;
-    setIndex(klineData.length - 1);
-    setMode('full');
-    setPlaying(false);
-    setCutIndex(null);
-    cutIndexRef.current = null;
-    setIsCutting(false);
-    isCuttingRef.current = false;
+    const sameSymbol = lastSymbolRef.current === symbol;
+    if (!sameSymbol) {
+      activeReplayTimeRef.current = null;
+      lastSymbolRef.current = symbol;
+    }
+
+    const resumeTs = (sameSymbol && !pendingCutToStartRef.current) ? activeReplayTimeRef.current : null;
+
+    if (resumeTs != null) {
+      // Conserver exactement la position du backtesting lors d'un changement de timeframe
+      let resumeIdx = -1;
+      for (let i = klineData.length - 1; i >= 0; i--) {
+        if (klineData[i].time <= resumeTs) {
+          resumeIdx = i;
+          break;
+        }
+      }
+      if (resumeIdx < 0) resumeIdx = 0;
+
+      chart.applyNewData(klineData.slice(0, resumeIdx + 1));
+      chart.setBarSpace?.(9);
+      chart.scrollToRealTime?.();
+      drawPeriodBounds();
+      setTimeout(() => restoreDrawingsRef.current?.(), 40);
+      setTimeout(() => restoreDrawingsRef.current?.(), 220);
+
+      indexRef.current = resumeIdx;
+      setIndex(resumeIdx);
+      setMode('replay');
+      setPlaying(false);
+      setCutIndex(resumeIdx);
+      cutIndexRef.current = resumeIdx;
+      setIsCutting(false);
+      isCuttingRef.current = false;
+      syncTradingOverlays();
+    } else {
+      chart.applyNewData(klineData);
+      drawPeriodBounds();
+      setTimeout(() => restoreDrawingsRef.current?.(), 40);
+      setTimeout(() => restoreDrawingsRef.current?.(), 220);
+
+      indexRef.current = klineData.length - 1;
+      setIndex(klineData.length - 1);
+      setMode('full');
+      setPlaying(false);
+      setCutIndex(null);
+      cutIndexRef.current = null;
+      setIsCutting(false);
+      isCuttingRef.current = false;
+    }
 
     setActiveIndicators({});
     indicatorPanesRef.current = {};
@@ -809,6 +850,7 @@ export default function ReplayChart({
     isCuttingRef.current = false;
     setCutIndex(null);
     cutIndexRef.current = null;
+    activeReplayTimeRef.current = null;
 
     chart.removeOverlay({ groupId: 'cut_preview' });
     chart.removeOverlay({ groupId: 'cut_marker' });
@@ -838,6 +880,7 @@ export default function ReplayChart({
     setIndex(from);
     setCutIndex(from);
     cutIndexRef.current = from;
+    activeReplayTimeRef.current = klineData[from]?.time ?? null;
     setIsCutting(false);
     isCuttingRef.current = false;
     setMode('replay');
@@ -900,6 +943,7 @@ export default function ReplayChart({
           return;
         }
         indexRef.current = next;
+        activeReplayTimeRef.current = klineData[next]?.time ?? activeReplayTimeRef.current;
         chartRef.current?.updateData(klineData[next]);
         setIndex(next);
         processCandleTick(klineData[next]);
@@ -912,6 +956,7 @@ export default function ReplayChart({
           return;
         }
         indexRef.current = next;
+        activeReplayTimeRef.current = klineData[next]?.time ?? activeReplayTimeRef.current;
         chartRef.current?.applyNewData(klineData.slice(0, next + 1));
         setIndex(next);
         drawPeriodBounds();
@@ -930,6 +975,7 @@ export default function ReplayChart({
       return;
     }
     indexRef.current = next;
+    activeReplayTimeRef.current = klineData[next]?.time ?? activeReplayTimeRef.current;
     chartRef.current?.updateData(klineData[next]);
     setIndex(next);
     processCandleTick(klineData[next]);
@@ -944,6 +990,7 @@ export default function ReplayChart({
       return;
     }
     indexRef.current = next;
+    activeReplayTimeRef.current = klineData[next]?.time ?? activeReplayTimeRef.current;
     chartRef.current?.applyNewData(klineData.slice(0, next + 1));
     setIndex(next);
     drawPeriodBounds();
@@ -960,6 +1007,7 @@ export default function ReplayChart({
     isCuttingRef.current = false;
     setCutIndex(null);
     cutIndexRef.current = null;
+    activeReplayTimeRef.current = null;
     hoveredCandleRef.current = null;
 
     try {
@@ -1816,6 +1864,7 @@ export default function ReplayChart({
               chart.applyNewData(klineData.slice(0, i + 1));
               drawPeriodBounds();
               indexRef.current = i;
+              activeReplayTimeRef.current = klineData[i]?.time ?? activeReplayTimeRef.current;
               setIndex(i);
               syncTradingOverlays();
             }}
