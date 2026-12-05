@@ -11,7 +11,7 @@ import '../backtest/chart-landscape.css';
 import {
   CHART_STYLES, ensureCustomOverlaysAndIndicators, detectPriceDigits,
   DrawToolsMenu, IndicatorsMenu, ChartWatermark, useFullscreen, Dropdown,
-  configureMT4Chart, ChartZoomControls, buildKLineStyles,
+  configureMT4Chart, ChartZoomControls, ChartHoverNavBar, buildKLineStyles,
   useChartStyles, ChartStyleButton, ChartStyleSettingsModal,
   useChartOverlayManager, SelectedOverlayBar, CandleCountdownBadge,
   ChartErrorBoundary, usePriceAlerts, ChartAlertsMenu,
@@ -727,6 +727,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             onTouchStart={handleTouch}
             onTouchMove={handleTouch}
           />
+          <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />
           <ChartWatermark />
           {loading && (
             <div className="absolute inset-0 flex items-center justify-center bg-background/60 z-30">

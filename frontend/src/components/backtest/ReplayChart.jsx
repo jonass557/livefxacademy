@@ -6,7 +6,7 @@ import './chart-landscape.css';
 import {
   CHART_STYLES, ensureCustomOverlaysAndIndicators, detectPriceDigits,
   DrawToolsMenu, IndicatorsMenu, ChartWatermark, useFullscreen,
-  configureMT4Chart, ChartZoomControls, buildKLineStyles,
+  configureMT4Chart, ChartZoomControls, ChartHoverNavBar, buildKLineStyles,
   useChartStyles, ChartStyleButton, ChartStyleSettingsModal,
   useChartOverlayManager, SelectedOverlayBar, CandleCountdownBadge,
   ChartErrorBoundary, Dropdown, usePriceAlerts, ChartAlertsMenu,
@@ -1755,6 +1755,7 @@ export default function ReplayChart({
             style={{ width: '100%', height: '100%', minHeight: '220px' }}
             onContextMenu={handleContextMenu}
           />
+          <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />
           <ChartWatermark />
           {loading && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/70 backdrop-blur-[2px] z-30 gap-2">

@@ -21,7 +21,7 @@ import TextToolbar from './TextToolbar';
 import {
   AlignLeft, AlignCenter, AlignRight, Bold,
   Slash, PenLine, MoveUpRight, Minus, SeparatorVertical, Tag,
-  Equal, AlignJustify, Square, Type, Eraser, ChevronDown, Pencil, FunctionSquare,
+  Equal, AlignJustify, Square, Type, Eraser, ChevronDown, ChevronLeft, ChevronRight, Pencil, FunctionSquare,
   ArrowRight, ArrowUpRight, MapPin, ArrowUp, ArrowDown, TrendingUp, TrendingDown,
   Paintbrush, Waves, GitCommit, Grid, Palette, RotateCcw, Settings, X, Check,
   Trash2, Clock, Route, Bell, BellRing, Volume2, Plus, Mail,
@@ -6723,6 +6723,167 @@ export function ChartZoomControls({ chartRef, className = '' }) {
       >
         Auto
       </Button>
+    </div>
+  );
+}
+
+// Barre flottante TradingView en bas au centre du graphique (Zoom Out, Zoom In, Scroll Left, Scroll Right, Reset chart view)
+// Apparaît uniquement au survol de la souris dans la zone basse du graphique et disparaît dès qu'elle quitte cette zone.
+export function ChartHoverNavBar({ chartRef, containerRef, className = '' }) {
+  const { language } = useLanguageStore();
+  const isEn = language === 'en';
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const host = containerRef?.current?.parentElement || containerRef?.current;
+    if (!host) return;
+
+    const handleMouseMove = (e) => {
+      const rect = host.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const inBottomZone = y >= Math.max(0, rect.height - 108) && y <= rect.height;
+      const inCenterZone = Math.abs(x - rect.width / 2) <= Math.min(230, rect.width * 0.45);
+      setVisible(inBottomZone && inCenterZone);
+    };
+
+    const handleMouseLeave = () => {
+      setVisible(false);
+    };
+
+    host.addEventListener('mousemove', handleMouseMove);
+    host.addEventListener('mouseleave', handleMouseLeave);
+    return () => {
+      host.removeEventListener('mousemove', handleMouseMove);
+      host.removeEventListener('mouseleave', handleMouseLeave);
+    };
+  }, [containerRef]);
+
+  const handleZoomOut = (e) => {
+    e.stopPropagation();
+    const chart = chartRef?.current;
+    if (!chart) return;
+    try {
+      if (typeof chart.zoomAtCoordinate === 'function') {
+        chart.zoomAtCoordinate(0.82);
+      } else {
+        const space = chart.getBarSpace?.() || 6;
+        chart.setBarSpace?.(Math.max(space * 0.82, 1.5));
+      }
+    } catch (_) {}
+  };
+
+  const handleZoomIn = (e) => {
+    e.stopPropagation();
+    const chart = chartRef?.current;
+    if (!chart) return;
+    try {
+      if (typeof chart.zoomAtCoordinate === 'function') {
+        chart.zoomAtCoordinate(1.22);
+      } else {
+        const space = chart.getBarSpace?.() || 6;
+        chart.setBarSpace?.(Math.min(space * 1.22, 50));
+      }
+    } catch (_) {}
+  };
+
+  const handleScrollLeft = (e) => {
+    e.stopPropagation();
+    const chart = chartRef?.current;
+    if (!chart) return;
+    try {
+      chart.scrollByDistance?.(180, 120);
+    } catch (_) {}
+  };
+
+  const handleScrollRight = (e) => {
+    e.stopPropagation();
+    const chart = chartRef?.current;
+    if (!chart) return;
+    try {
+      chart.scrollByDistance?.(-180, 120);
+    } catch (_) {}
+  };
+
+  const handleResetView = (e) => {
+    e.stopPropagation();
+    const chart = chartRef?.current;
+    if (!chart) return;
+    try {
+      chart.setBarSpace?.(6);
+      chart.scrollToRealTime?.(150);
+      resetPriceY(chart);
+    } catch (_) {}
+  };
+
+  const btnCls =
+    'flex items-center justify-center w-7 h-7 rounded-md bg-white/95 dark:bg-slate-800/95 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200/90 dark:border-slate-700 shadow-[0_2px_6px_rgba(0,0,0,0.12)] active:scale-95 transition-all cursor-pointer';
+
+  return (
+    <div
+      data-chart-toolbar
+      onMouseEnter={() => setVisible(true)}
+      onMouseDown={(e) => e.stopPropagation()}
+      className={`absolute bottom-9 left-1/2 -translate-x-1/2 z-30 flex items-center select-none transition-all duration-150 ${
+        visible ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-1 pointer-events-none'
+      } ${className}`}
+    >
+      {/* Groupe Zoom : Zoom out / Zoom in */}
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={handleZoomOut}
+          className={btnCls}
+          title={isEn ? 'Zoom Out' : 'Zoom Out (Dézoomer)'}
+          aria-label="Zoom Out"
+        >
+          <Minus className="w-4 h-4 stroke-[2.2]" />
+        </button>
+        <button
+          type="button"
+          onClick={handleZoomIn}
+          className={btnCls}
+          title={isEn ? 'Zoom In' : 'Zoom In (Zoomer)'}
+          aria-label="Zoom In"
+        >
+          <Plus className="w-4 h-4 stroke-[2.2]" />
+        </button>
+      </div>
+
+      {/* Groupe Scroll : Scroll to the left / Scroll to the right */}
+      <div className="flex items-center gap-1.5 ml-3">
+        <button
+          type="button"
+          onClick={handleScrollLeft}
+          className={btnCls}
+          title={isEn ? 'Scroll to the left' : 'Scroll to the left (Défiler à gauche)'}
+          aria-label="Scroll to the left"
+        >
+          <ChevronLeft className="w-4 h-4 stroke-[2.2]" />
+        </button>
+        <button
+          type="button"
+          onClick={handleScrollRight}
+          className={btnCls}
+          title={isEn ? 'Scroll to the right' : 'Scroll to the right (Défiler à droite)'}
+          aria-label="Scroll to the right"
+        >
+          <ChevronRight className="w-4 h-4 stroke-[2.2]" />
+        </button>
+      </div>
+
+      {/* Reset chart view */}
+      <div className="ml-3">
+        <button
+          type="button"
+          onClick={handleResetView}
+          className={btnCls}
+          title={isEn ? 'Reset chart view' : 'Reset chart view (Réinitialiser la vue)'}
+          aria-label="Reset chart view"
+        >
+          <RotateCcw className="w-3.5 h-3.5 stroke-[2.2]" />
+        </button>
+      </div>
     </div>
   );
 }
