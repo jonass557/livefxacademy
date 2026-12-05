@@ -104,6 +104,24 @@ export default function ReplayChart({
   const [orderDropdownOpen, setOrderDropdownOpen] = useState(false);
   const [speedDropdownOpen, setSpeedDropdownOpen] = useState(false);
   const [pendingDropdownOpen, setPendingDropdownOpen] = useState(false);
+  const [mobileBacktestOpen, setMobileBacktestOpen] = useState(false);
+  const [mobileOrderOpen, setMobileOrderOpen] = useState(false);
+  const mobileBacktestRef = useRef(null);
+
+  useEffect(() => {
+    if (!mobileBacktestOpen) return;
+    const onOutside = (e) => {
+      if (e.target?.closest?.('[data-chart-dropdown]') || e.target?.closest?.('[data-mobile-backtest-panel]')) return;
+      if (mobileBacktestRef.current && mobileBacktestRef.current.contains(e.target)) return;
+      setMobileBacktestOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+    };
+  }, [mobileBacktestOpen]);
 
   const [activeIndicators, setActiveIndicators] = useState({});
   const [fullscreen, setFullscreen] = useFullscreen();
@@ -989,6 +1007,176 @@ export default function ReplayChart({
     : 'flex-1 min-h-0 w-full flex flex-col gap-1 overflow-hidden';
   const chartHeight = fullscreen ? undefined : '100%';
 
+  const renderOrderFormContent = (onAfterSubmit) => (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between border-b pb-2">
+        <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+          {isEnglish ? 'New Trade' : 'Nouveau Trade'} ({symbolName || 'Position'})
+        </span>
+        <span className="text-xs font-mono font-bold text-primary">
+          {cur?.close ? cur.close.toFixed(digits) : '—'}
+        </span>
+      </div>
+
+      {/* Solde & Équité */}
+      <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/40 px-2.5 py-2 text-xs font-mono">
+        <div>
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{isEnglish ? 'Balance' : 'Solde'}</div>
+          <div className="font-bold text-foreground">{balance.toFixed(2)} $</div>
+        </div>
+        <div>
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{isEnglish ? 'Equity' : 'Équité'}</div>
+          <div className={`font-bold ${equity >= initialBalance ? 'text-green-500' : 'text-red-500'}`}>{equity.toFixed(2)} $</div>
+        </div>
+      </div>
+
+      {/* Choix du type d'ordre */}
+      <div>
+        <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+          {isEnglish ? 'Order Type' : "Type d'ordre"}
+        </label>
+        <div className="flex flex-wrap gap-1">
+          {ORDER_TYPES.map((t) => (
+            <Button
+              key={t.key}
+              size="sm"
+              variant={orderType === t.key ? 'default' : 'outline'}
+              className={`h-7 px-2 text-xs font-medium ${orderType === t.key ? 'shadow-xs' : ''}`}
+              onClick={() => {
+                setOrderType(t.key);
+                if (t.key !== 'market' && !orderPrice && cur) {
+                  setOrderPrice(cur.close.toFixed(digits));
+                }
+              }}
+            >
+              {t.key === 'market' ? (isEnglish ? 'Market' : 'Au Marché') : t.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {orderType !== 'market' && (
+        <div>
+          <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+            {isEnglish ? 'Trigger Price' : 'Prix de déclenchement'}
+          </label>
+          <input
+            type="number"
+            step="any"
+            value={orderPrice}
+            onChange={(e) => setOrderPrice(e.target.value)}
+            placeholder={cur ? cur.close.toFixed(digits) : (isEnglish ? 'Price' : 'Prix')}
+            className="w-full h-8 rounded-md border bg-background px-2.5 text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Volume (Lot)</label>
+          <input
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={orderLot}
+            onChange={(e) => setOrderLot(e.target.value)}
+            className="w-full h-8 rounded-md border bg-background px-2 text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+        </div>
+
+        <div>
+          <label className="text-[11px] font-bold text-red-500 block mb-1">Stop Loss (SL)</label>
+          <div className="relative">
+            <input
+              type="number"
+              step="any"
+              value={orderSl}
+              onChange={(e) => setOrderSl(e.target.value)}
+              placeholder={isEnglish ? 'SL Price' : 'Prix SL'}
+              className="w-full h-8 rounded-md border border-red-500/40 bg-background px-2 pr-5 text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-red-500"
+            />
+            {orderSl && (
+              <button
+                onClick={() => setOrderSl('')}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[11px]"
+                title={isEnglish ? 'Clear SL' : 'Effacer SL'}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <label className="text-[11px] font-bold text-green-500 block mb-1">Take Profit (TP)</label>
+          <div className="relative">
+            <input
+              type="number"
+              step="any"
+              value={orderTp}
+              onChange={(e) => setOrderTp(e.target.value)}
+              placeholder={isEnglish ? 'TP Price' : 'Prix TP'}
+              className="w-full h-8 rounded-md border border-green-500/40 bg-background px-2 pr-5 text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-green-500"
+            />
+            {orderTp && (
+              <button
+                onClick={() => setOrderTp('')}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[11px]"
+                title={isEnglish ? 'Clear TP' : 'Effacer TP'}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="pt-1">
+        {orderType === 'market' ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              size="sm"
+              className="h-9 gap-1.5 bg-green-600 hover:bg-green-700 text-white font-bold"
+              onClick={() => {
+                handleOpenMarket('buy');
+                onAfterSubmit?.();
+              }}
+              disabled={!!position}
+            >
+              <ArrowUpCircle className="h-4 w-4" /> Buy {cur ? cur.close.toFixed(digits) : ''}
+            </Button>
+            <Button
+              size="sm"
+              className="h-9 gap-1.5 bg-red-600 hover:bg-red-700 text-white font-bold"
+              onClick={() => {
+                handleOpenMarket('sell');
+                onAfterSubmit?.();
+              }}
+              disabled={!!position}
+            >
+              <ArrowDownCircle className="h-4 w-4" /> Sell {cur ? cur.close.toFixed(digits) : ''}
+            </Button>
+          </div>
+        ) : (
+          <Button
+            size="sm"
+            className={`w-full h-9 font-bold ${
+              orderType.includes('buy')
+                ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
+                : 'bg-amber-600 hover:bg-amber-700 text-white'
+            }`}
+            onClick={() => {
+              handlePlacePendingOrder();
+              onAfterSubmit?.();
+            }}
+          >
+            {isEnglish ? `Place ${orderType.replace('_', ' ').toUpperCase()}` : `Placer ${orderType.replace('_', ' ').toUpperCase()}`}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <ChartErrorBoundary>
       <div className={wrapClass}>
@@ -1036,364 +1224,406 @@ export default function ReplayChart({
           currentPrice={cur?.close}
           tvSettings={tvSettings}
           onUpdateTvSettings={setTvSettings}
-          className="pl-[74px] sm:pl-24"
+          accountInfo={{
+            balance,
+            equity,
+            initialBalance,
+            dateText: cur?.time ? fmtDateLong(cur.time) : null,
+          }}
+          className="pl-[64px] sm:pl-20"
           replayControls={
             <>
-          {/* 1. Bouton CUT (Couper) : revient immédiatement à Cut / Couper après la coupe */}
-          <Button
-            size="sm"
-            variant={isCutting ? 'destructive' : 'default'}
-            onClick={toggleCut}
-            className={`h-7 sm:h-8 px-2 sm:px-2.5 gap-1 font-semibold transition-all ${
-              isCutting ? 'animate-pulse ring-2 ring-destructive' : ''
-            }`}
-            title={isCutting ? (isEnglish ? 'Click on a candle to cut or click again to cancel' : 'Cliquez sur une bougie pour couper ou ré-appuyez pour annuler') : (isEnglish ? 'Activate chart cut replay' : 'Activer la coupe mobile du graphique')}
-          >
-            <Scissors className="h-3.5 w-3.5 shrink-0" />
-            <span className="text-[11px] sm:text-xs">{isCutting ? (isEnglish ? 'Cancel' : 'Annuler') : (isEnglish ? 'Cut' : 'Couper')}</span>
-          </Button>
-
-          {/* 2. Menu Déroulant VITESSE (×-3; ×-2; ×-1; ×+1; ×+2; ×+3) */}
-          <Dropdown
-            open={speedDropdownOpen}
-            setOpen={setSpeedDropdownOpen}
-            width="w-48"
-            trigger={
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setSpeedDropdownOpen((o) => !o)}
-                className="h-7 sm:h-8 px-1.5 sm:px-2 text-[11px] sm:text-xs font-bold gap-1 tabular-nums border-muted-foreground/30 hover:bg-muted"
-                title={isEnglish ? 'Replay speed and direction' : 'Vitesse et direction de rejeu'}
-              >
-                <Zap className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                <span className="hidden sm:inline">{isEnglish ? 'Speed:' : 'Vitesse :'}</span>
-                <span>{REPLAY_SPEEDS.find((s) => s.key === speed)?.label || '×+1'}</span>
-                <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
-              </Button>
-            }
-          >
-            <div className="p-1.5 space-y-1">
-              <div className="px-2 py-1 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                {isEnglish ? 'Replay Speed' : 'Vitesse de rejeu'}
-              </div>
-              <div className="grid grid-cols-2 gap-1">
-                {REPLAY_SPEEDS.map((s) => {
-                  const isSelected = speed === s.key;
-                  const isNegative = s.dir < 0;
-                  return (
-                    <button
-                      key={s.key}
-                      onClick={() => { setSpeed(s.key); setSpeedDropdownOpen(false); }}
-                      className={`flex items-center justify-between rounded-md px-2 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
-                        isSelected
-                          ? isNegative
-                            ? 'bg-amber-600 text-white font-bold'
-                            : 'bg-primary text-primary-foreground font-bold'
-                          : 'hover:bg-muted text-foreground'
-                      }`}
-                    >
-                      <span>{isNegative ? '⏪ ' : '⏩ '}{s.label}</span>
-                      {isSelected && <Check className="h-3.5 w-3.5 ml-1" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </Dropdown>
-
-          {/* 3. Bouton PLAY / PAUSE */}
-          <Button
-            size="sm"
-            variant={playing ? 'secondary' : 'default'}
-            onClick={() => {
-              if (!playing && mode === 'full' && cutIndex === null) {
-                enterReplay();
-              } else {
-                setPlaying((p) => !p);
-              }
-            }}
-            className="h-7 sm:h-8 gap-1 font-bold px-2 sm:px-3 shadow-xs"
-          >
-            {playing ? <Pause className="h-3.5 w-3.5 shrink-0" /> : <Play className="h-3.5 w-3.5 shrink-0" />}
-            <span className="text-[11px] sm:text-xs">{playing ? 'Pause' : 'Play'}</span>
-          </Button>
-
-          {/* Bougie précédente & Bougie suivante */}
-          <Button size="sm" variant="outline" onClick={stepBackward} title={isEnglish ? 'Step back one candle' : "Reculer d'une bougie"} className="h-7 w-7 sm:h-8 sm:w-8 p-0">
-            <SkipBack className="h-3.5 w-3.5" />
-          </Button>
-          <Button size="sm" variant="outline" onClick={stepForward} title={isEnglish ? 'Step forward one candle' : "Avancer d'une bougie"} className="h-7 w-7 sm:h-8 sm:w-8 p-0">
-            <SkipForward className="h-3.5 w-3.5" />
-          </Button>
-
-          {/* Recommencer */}
-          <Button size="sm" variant="outline" onClick={resetReplay} title={isEnglish ? 'Restart from beginning' : 'Recommencer depuis le point de départ'} className="h-7 w-7 sm:h-8 sm:w-8 p-0">
-            <RotateCcw className="h-3.5 w-3.5" />
-          </Button>
-
-          {/* Vue complète (si coupé) */}
-          {cutIndex !== null && (
-            <Button size="sm" variant="ghost" onClick={resetToFull} className="gap-1 text-xs h-7 sm:h-8 px-1.5 sm:px-2">
-              <Eye className="h-3.5 w-3.5" /> <span className="hidden md:inline">{isEnglish ? 'Full view' : 'Vue complète'}</span>
-            </Button>
-          )}
-
-          {/* 4. Menu Déroulant ORDRE / TRADE */}
-          <Dropdown
-            open={orderDropdownOpen}
-            setOpen={setOrderDropdownOpen}
-            width="w-80 sm:w-96"
-            trigger={
-              <Button
-                size="sm"
-                onClick={() => setOrderDropdownOpen((o) => !o)}
-                className="h-7 sm:h-8 gap-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold px-2 sm:px-3 shadow-xs"
-                title={isEnglish ? 'Place Buy / Sell / Limit or Stop order' : 'Placer un ordre Buy / Sell / Ordre Limite ou Stop'}
-              >
-                <PlusCircle className="h-3.5 w-3.5 shrink-0" />
-                <span className="text-[11px] sm:text-xs">{isEnglish ? 'Order' : 'Ordre'}</span>
-                <ChevronDown className="h-3 w-3 shrink-0" />
-              </Button>
-            }
-          >
-            <div className="p-3 space-y-3">
-              <div className="flex items-center justify-between border-b pb-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  {isEnglish ? 'New Trade' : 'Nouveau Trade'} ({symbolName || 'Position'})
-                </span>
-                <span className="text-xs font-mono font-bold text-primary">
-                  {cur?.close ? cur.close.toFixed(digits) : '—'}
-                </span>
-              </div>
-
-              {/* Solde & Équité affichés lorsque l'utilisateur clique sur Trade */}
-              <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/40 px-2.5 py-2 text-xs font-mono">
-                <div>
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{isEnglish ? 'Balance' : 'Solde'}</div>
-                  <div className="font-bold text-foreground">{balance.toFixed(2)} $</div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{isEnglish ? 'Equity' : 'Équité'}</div>
-                  <div className={`font-bold ${equity >= initialBalance ? 'text-green-500' : 'text-red-500'}`}>{equity.toFixed(2)} $</div>
-                </div>
-              </div>
-
-              {/* Choix du type d'ordre */}
-              <div>
-                <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                  {isEnglish ? 'Order Type' : "Type d'ordre"}
-                </label>
-                <div className="flex flex-wrap gap-1">
-                  {ORDER_TYPES.map((t) => (
-                    <Button
-                      key={t.key}
-                      size="sm"
-                      variant={orderType === t.key ? 'default' : 'outline'}
-                      className={`h-7 px-2 text-xs font-medium ${orderType === t.key ? 'shadow-xs' : ''}`}
-                      onClick={() => {
-                        setOrderType(t.key);
-                        if (t.key !== 'market' && !orderPrice && cur) {
-                          setOrderPrice(cur.close.toFixed(digits));
-                        }
-                      }}
-                    >
-                      {t.key === 'market' ? (isEnglish ? 'Market' : 'Au Marché') : t.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Champ Prix si ordre en attente */}
-              {orderType !== 'market' && (
-                <div>
-                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                    {isEnglish ? 'Trigger Price' : 'Prix de déclenchement'}
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={orderPrice}
-                    onChange={(e) => setOrderPrice(e.target.value)}
-                    placeholder={cur ? cur.close.toFixed(digits) : (isEnglish ? 'Price' : 'Prix')}
-                    className="w-full h-8 rounded-md border bg-background px-2.5 text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-              )}
-
-              {/* Lot, SL et TP en grille 3 colonnes */}
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                    {isEnglish ? 'Volume (Lot)' : 'Volume (Lot)'}
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    value={orderLot}
-                    onChange={(e) => setOrderLot(e.target.value)}
-                    className="w-full h-8 rounded-md border bg-background px-2 text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-red-500 block mb-1">
-                    Stop Loss (SL)
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      step="any"
-                      value={orderSl}
-                      onChange={(e) => setOrderSl(e.target.value)}
-                      placeholder={isEnglish ? 'SL Price' : 'Prix SL'}
-                      className="w-full h-8 rounded-md border border-red-500/40 bg-background px-2 pr-5 text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-red-500"
-                    />
-                    {orderSl && (
-                      <button
-                        onClick={() => setOrderSl('')}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[11px]"
-                        title={isEnglish ? 'Clear SL' : 'Effacer SL'}
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-green-500 block mb-1">
-                    Take Profit (TP)
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      step="any"
-                      value={orderTp}
-                      onChange={(e) => setOrderTp(e.target.value)}
-                      placeholder={isEnglish ? 'TP Price' : 'Prix TP'}
-                      className="w-full h-8 rounded-md border border-green-500/40 bg-background px-2 pr-5 text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-green-500"
-                    />
-                    {orderTp && (
-                      <button
-                        onClick={() => setOrderTp('')}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-[11px]"
-                        title={isEnglish ? 'Clear TP' : 'Effacer TP'}
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Boutons d'Action */}
-              <div className="pt-1">
-                {orderType === 'market' ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      size="sm"
-                      className="h-9 gap-1.5 bg-green-600 hover:bg-green-700 text-white font-bold"
-                      onClick={() => {
-                        handleOpenMarket('buy');
-                        setOrderDropdownOpen(false);
-                      }}
-                      disabled={!!position}
-                    >
-                      <ArrowUpCircle className="h-4 w-4" /> Buy {cur ? cur.close.toFixed(digits) : ''}
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="h-9 gap-1.5 bg-red-600 hover:bg-red-700 text-white font-bold"
-                      onClick={() => {
-                        handleOpenMarket('sell');
-                        setOrderDropdownOpen(false);
-                      }}
-                      disabled={!!position}
-                    >
-                      <ArrowDownCircle className="h-4 w-4" /> Sell {cur ? cur.close.toFixed(digits) : ''}
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    size="sm"
-                    className={`w-full h-9 font-bold ${
-                      orderType.includes('buy')
-                        ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
-                        : 'bg-amber-600 hover:bg-amber-700 text-white'
-                    }`}
-                    onClick={() => {
-                      handlePlacePendingOrder();
-                      setOrderDropdownOpen(false);
-                    }}
-                  >
-                    {isEnglish ? `Place ${orderType.replace('_', ' ').toUpperCase()}` : `Placer ${orderType.replace('_', ' ').toUpperCase()}`}
-                  </Button>
-                )}
-              </div>
-            </div>
-          </Dropdown>
-
-          {/* 5. Menu Déroulant Ordres en Attente (si existants) */}
-          {pendingOrders.length > 0 && (
-            <Dropdown
-              open={pendingDropdownOpen}
-              setOpen={setPendingDropdownOpen}
-              width="w-72"
-              trigger={
+              {/* ========== MOBILE (< md) : UN SEUL BOUTON DANS L'ENTÊTE POUR TOUT DÉROULER ========== */}
+              <div ref={mobileBacktestRef} className="md:hidden relative shrink-0">
                 <Button
                   size="sm"
-                  variant="outline"
-                  onClick={() => setPendingDropdownOpen((o) => !o)}
-                  className="h-7 sm:h-8 gap-1 border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 text-[11px] sm:text-xs font-semibold px-1.5 sm:px-2"
+                  variant={mobileBacktestOpen || playing || isCutting ? 'default' : 'outline'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMobileBacktestOpen((v) => !v);
+                  }}
+                  className="h-7 px-2 gap-1 text-xs font-bold shadow-xs"
+                  title={isEnglish ? 'Open Backtest & Dates controls' : 'Ouvrir tous les contrôles Backtest (Dates, Play, Couper, Vitesse, Replay...)'}
                 >
-                  <span>{isEnglish ? `Pending (${pendingOrders.length})` : `Attente (${pendingOrders.length})`}</span>
-                  <ChevronDown className="h-3 w-3" />
+                  {playing ? <Pause className="h-3.5 w-3.5 shrink-0" /> : <Play className="h-3.5 w-3.5 shrink-0" />}
+                  <span>Backtest</span>
+                  <ChevronDown className={`h-3 w-3 transition-transform ${mobileBacktestOpen ? 'rotate-180' : ''}`} />
                 </Button>
-              }
-            >
-              <div className="p-2 space-y-1.5 max-h-60 overflow-y-auto">
-                <div className="text-[11px] font-bold text-muted-foreground uppercase px-1">{isEnglish ? 'Pending Orders' : 'Ordres en attente'}</div>
-                {pendingOrders.map((ord) => (
-                  <div key={ord.id} className="flex items-center justify-between gap-2 rounded border bg-muted/40 p-1.5 text-xs font-mono">
-                    <div>
-                      <b className="text-primary">{ord.type.replace('_', ' ').toUpperCase()}</b> {ord.lot} @ {ord.price.toFixed(digits)}
-                      {(ord.sl || ord.tp) && (
-                        <div className="text-[10px] text-muted-foreground">
-                          {ord.sl && <span className="text-red-500 mr-1.5">SL {Number(ord.sl).toFixed(digits)}</span>}
-                          {ord.tp && <span className="text-green-500">TP {Number(ord.tp).toFixed(digits)}</span>}
+
+                {mobileBacktestOpen && (
+                  <div
+                    data-mobile-backtest-panel
+                    data-chart-dropdown
+                    onClick={(e) => e.stopPropagation()}
+                    className="fixed z-[115] top-[46px] left-2 right-2 max-w-md mx-auto max-h-[82vh] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-3 space-y-3 animate-in fade-in zoom-in-95 duration-100"
+                  >
+                    {/* En-tête Solde / Équité / Date */}
+                    <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/40 px-2.5 py-2 text-xs font-mono">
+                      <div>
+                        <span className="text-muted-foreground">{isEnglish ? 'Balance:' : 'Solde :'} </span>
+                        <b className="text-foreground">{balance.toFixed(2)} $</b>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">{isEnglish ? 'Equity:' : 'Équité :'} </span>
+                        <b className={equity >= initialBalance ? 'text-green-500' : 'text-red-500'}>{equity.toFixed(2)} $</b>
+                      </div>
+                    </div>
+
+                    {cur?.time && (
+                      <div className="text-[11px] font-mono text-muted-foreground text-center">
+                        📅 {fmtDateLong(cur.time)}
+                      </div>
+                    )}
+
+                    {/* Dates Début / Fin (Période) + Lot */}
+                    {toolbarExtras && (
+                      <div className="space-y-1.5 border-t border-border/60 pt-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                          {isEnglish ? 'Backtest Period & Lot' : 'Dates de début / fin & Lot'}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {toolbarExtras}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Replay & Couper */}
+                    <div className="grid grid-cols-2 gap-2 border-t border-border/60 pt-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => { enterReplay(); setMobileBacktestOpen(false); }}
+                        className="h-8 gap-1.5 text-xs font-semibold text-primary border-primary/40"
+                      >
+                        <Film className="h-3.5 w-3.5" />
+                        <span>Replay</span>
+                      </Button>
+
+                      <Button
+                        size="sm"
+                        variant={isCutting ? 'destructive' : 'default'}
+                        onClick={() => {
+                          const wasCutting = isCutting;
+                          toggleCut();
+                          if (!wasCutting) setMobileBacktestOpen(false);
+                        }}
+                        className="h-8 gap-1.5 text-xs font-semibold"
+                      >
+                        <Scissors className="h-3.5 w-3.5" />
+                        <span>{isCutting ? (isEnglish ? 'Cancel Cut' : 'Annuler coupe') : (isEnglish ? 'Cut Chart' : 'Couper')}</span>
+                      </Button>
+                    </div>
+
+                    {cutIndex !== null && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={resetToFull}
+                        className="w-full h-8 gap-1.5 text-xs border border-border/50"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> {isEnglish ? 'Full chart view' : 'Vue complète'}
+                      </Button>
+                    )}
+
+                    {/* Play, Reculer, Avancer, Recommencer */}
+                    <div className="space-y-1.5 border-t border-border/60 pt-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {isEnglish ? 'Playback Controls' : 'Contrôles de lecture'}
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <Button
+                          size="sm"
+                          variant={playing ? 'secondary' : 'default'}
+                          onClick={() => {
+                            if (!playing && mode === 'full' && cutIndex === null) {
+                              enterReplay();
+                            } else {
+                              setPlaying((p) => !p);
+                            }
+                          }}
+                          className="h-9 gap-1 text-xs font-bold col-span-2"
+                        >
+                          {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                          <span>{playing ? 'Pause' : 'Play'}</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={stepBackward}
+                          title={isEnglish ? 'Step back one candle' : "Reculer d'une bougie"}
+                          className="h-9 gap-1 text-xs"
+                        >
+                          <SkipBack className="h-3.5 w-3.5" />
+                          <span>-1</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={stepForward}
+                          title={isEnglish ? 'Step forward one candle' : "Avancer d'une bougie"}
+                          className="h-9 gap-1 text-xs"
+                        >
+                          <span>+1</span>
+                          <SkipForward className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={resetReplay}
+                        className="w-full h-8 gap-1.5 text-xs font-medium"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>{isEnglish ? 'Restart from start' : 'Recommencer'}</span>
+                      </Button>
+                    </div>
+
+                    {/* Vitesse */}
+                    <div className="space-y-1.5 border-t border-border/60 pt-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                        <Zap className="h-3 w-3 text-amber-500" />
+                        <span>{isEnglish ? 'Speed' : 'Vitesse'}</span>
+                      </div>
+                      <div className="grid grid-cols-6 gap-1">
+                        {REPLAY_SPEEDS.map((s) => {
+                          const isSelected = speed === s.key;
+                          const isNegative = s.dir < 0;
+                          return (
+                            <button
+                              key={s.key}
+                              type="button"
+                              onClick={() => setSpeed(s.key)}
+                              className={`h-7 rounded-md text-[11px] font-bold tabular-nums border transition-colors ${
+                                isSelected
+                                  ? isNegative
+                                    ? 'bg-amber-600 text-white border-amber-600'
+                                    : 'bg-primary text-primary-foreground border-primary'
+                                  : 'bg-background hover:bg-muted text-foreground border-border'
+                              }`}
+                            >
+                              {s.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Ordre / Trade mobile */}
+                    <div className="border-t border-border/60 pt-2 space-y-2">
+                      <Button
+                        size="sm"
+                        onClick={() => setMobileOrderOpen((v) => !v)}
+                        className="w-full h-8 gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold text-xs justify-between"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <PlusCircle className="h-3.5 w-3.5" />
+                          {isEnglish ? 'Place Order (Buy / Sell / Limit)' : 'Prendre un ordre (Buy / Sell / Limit)'}
+                        </span>
+                        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mobileOrderOpen ? 'rotate-180' : ''}`} />
+                      </Button>
+                      {mobileOrderOpen && (
+                        <div className="rounded-lg border bg-card p-2.5">
+                          {renderOrderFormContent(() => { setMobileOrderOpen(false); setMobileBacktestOpen(false); })}
+                        </div>
+                      )}
+                      {pendingOrders.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-bold text-amber-500 uppercase">
+                            {isEnglish ? `Pending (${pendingOrders.length})` : `Ordres en attente (${pendingOrders.length})`}
+                          </div>
+                          {pendingOrders.map((ord) => (
+                            <div key={ord.id} className="flex items-center justify-between gap-2 rounded border bg-muted/40 p-1.5 text-xs font-mono">
+                              <span><b className="text-primary">{ord.type.replace('_', ' ').toUpperCase()}</b> {ord.lot} @ {ord.price.toFixed(digits)}</span>
+                              <button onClick={() => handleCancelPendingOrder(ord.id)} className="text-muted-foreground hover:text-destructive p-1">✕</button>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>
-                    <button
-                      onClick={() => handleCancelPendingOrder(ord.id)}
-                      className="text-muted-foreground hover:text-destructive p-1"
-                      title={isEnglish ? 'Cancel' : 'Annuler'}
-                    >
-                      ✕
-                    </button>
                   </div>
-                ))}
+                )}
               </div>
-            </Dropdown>
-          )}
 
-          {/* Lot, Période & Résumé Solde, Équité */}
-          {toolbarExtras}
+              {/* ========== DESKTOP (md+) : CONTRÔLES COMPACTS SUR LA MÊME NAVBAR ========== */}
+              <div className="hidden md:flex items-center gap-1 shrink-0">
+                {/* 1. Bouton CUT (Couper) */}
+                <Button
+                  size="sm"
+                  variant={isCutting ? 'destructive' : 'default'}
+                  onClick={toggleCut}
+                  className={`h-7 px-2 gap-1 font-semibold transition-all ${
+                    isCutting ? 'animate-pulse ring-2 ring-destructive' : ''
+                  }`}
+                  title={isCutting ? (isEnglish ? 'Click on a candle to cut or click again to cancel' : 'Cliquez sur une bougie pour couper ou ré-appuyez pour annuler') : (isEnglish ? 'Activate chart cut replay' : 'Activer la coupe mobile du graphique')}
+                >
+                  <Scissors className="h-3.5 w-3.5 shrink-0" />
+                  <span className="text-xs">{isCutting ? (isEnglish ? 'Cancel' : 'Annuler') : (isEnglish ? 'Cut' : 'Couper')}</span>
+                </Button>
 
-          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-mono ml-auto">
-            <span className="hidden xl:inline text-muted-foreground">
-              📅 {cur?.time ? fmtDateLong(cur.time) : '—'}
-            </span>
-            <span className="border-l pl-1.5 border-border/50 whitespace-nowrap">
-              {isEnglish ? 'Balance:' : 'Solde :'} <b className="text-foreground">{balance.toFixed(2)} $</b>
-            </span>
-            <span className="sm:border-l sm:pl-1.5 border-border/50 whitespace-nowrap">
-              <span className="text-muted-foreground hidden xs:inline">{isEnglish ? 'Equity:' : 'Équité :'} </span>
-              <b className={equity >= initialBalance ? 'text-green-500' : 'text-red-500'}>{equity.toFixed(2)} $</b>
-            </span>
-          </div>
+                {/* 2. Menu Déroulant VITESSE */}
+                <Dropdown
+                  open={speedDropdownOpen}
+                  setOpen={setSpeedDropdownOpen}
+                  width="w-48"
+                  trigger={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSpeedDropdownOpen((o) => !o)}
+                      className="h-7 px-1.5 text-xs font-bold gap-0.5 tabular-nums border-muted-foreground/30 hover:bg-muted"
+                      title={isEnglish ? 'Replay speed and direction' : 'Vitesse et direction de rejeu'}
+                    >
+                      <Zap className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                      <span className="hidden 2xl:inline">{isEnglish ? 'Speed:' : 'Vitesse :'}</span>
+                      <span>{REPLAY_SPEEDS.find((s) => s.key === speed)?.label || '×+1'}</span>
+                      <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
+                    </Button>
+                  }
+                >
+                  <div className="p-1.5 space-y-1">
+                    <div className="px-2 py-1 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                      {isEnglish ? 'Replay Speed' : 'Vitesse de rejeu'}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {REPLAY_SPEEDS.map((s) => {
+                        const isSelected = speed === s.key;
+                        const isNegative = s.dir < 0;
+                        return (
+                          <button
+                            key={s.key}
+                            onClick={() => { setSpeed(s.key); setSpeedDropdownOpen(false); }}
+                            className={`flex items-center justify-between rounded-md px-2 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
+                              isSelected
+                                ? isNegative
+                                  ? 'bg-amber-600 text-white font-bold'
+                                  : 'bg-primary text-primary-foreground font-bold'
+                                : 'hover:bg-muted text-foreground'
+                            }`}
+                          >
+                            <span>{isNegative ? '⏪ ' : '⏩ '}{s.label}</span>
+                            {isSelected && <Check className="h-3.5 w-3.5 ml-1" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </Dropdown>
+
+                {/* 3. Bouton PLAY / PAUSE */}
+                <Button
+                  size="sm"
+                  variant={playing ? 'secondary' : 'default'}
+                  onClick={() => {
+                    if (!playing && mode === 'full' && cutIndex === null) {
+                      enterReplay();
+                    } else {
+                      setPlaying((p) => !p);
+                    }
+                  }}
+                  className="h-7 gap-1 font-bold px-2 shadow-xs"
+                >
+                  {playing ? <Pause className="h-3.5 w-3.5 shrink-0" /> : <Play className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="text-xs">{playing ? 'Pause' : 'Play'}</span>
+                </Button>
+
+                {/* Bougie précédente, suivante & Recommencer */}
+                <Button size="sm" variant="outline" onClick={stepBackward} title={isEnglish ? 'Step back one candle' : "Reculer d'une bougie"} className="h-7 w-7 p-0">
+                  <SkipBack className="h-3.5 w-3.5" />
+                </Button>
+                <Button size="sm" variant="outline" onClick={stepForward} title={isEnglish ? 'Step forward one candle' : "Avancer d'une bougie"} className="h-7 w-7 p-0">
+                  <SkipForward className="h-3.5 w-3.5" />
+                </Button>
+                <Button size="sm" variant="outline" onClick={resetReplay} title={isEnglish ? 'Restart from beginning' : 'Recommencer depuis le point de départ'} className="h-7 w-7 p-0">
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </Button>
+
+                {cutIndex !== null && (
+                  <Button size="sm" variant="ghost" onClick={resetToFull} className="gap-1 text-xs h-7 px-1.5" title={isEnglish ? 'Full view' : 'Vue complète'}>
+                    <Eye className="h-3.5 w-3.5" />
+                    <span className="hidden 2xl:inline">{isEnglish ? 'Full view' : 'Vue complète'}</span>
+                  </Button>
+                )}
+
+                {/* 4. Menu Déroulant ORDRE / TRADE */}
+                <Dropdown
+                  open={orderDropdownOpen}
+                  setOpen={setOrderDropdownOpen}
+                  width="w-80 sm:w-96"
+                  trigger={
+                    <Button
+                      size="sm"
+                      onClick={() => setOrderDropdownOpen((o) => !o)}
+                      className="h-7 gap-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold px-2 shadow-xs"
+                      title={isEnglish ? 'Place Buy / Sell / Limit or Stop order' : 'Placer un ordre Buy / Sell / Ordre Limite ou Stop'}
+                    >
+                      <PlusCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-xs">{isEnglish ? 'Order' : 'Ordre'}</span>
+                      <ChevronDown className="h-3 w-3 shrink-0" />
+                    </Button>
+                  }
+                >
+                  <div className="p-3">
+                    {renderOrderFormContent(() => setOrderDropdownOpen(false))}
+                  </div>
+                </Dropdown>
+
+                {/* 5. Ordres en attente */}
+                {pendingOrders.length > 0 && (
+                  <Dropdown
+                    open={pendingDropdownOpen}
+                    setOpen={setPendingDropdownOpen}
+                    width="w-72"
+                    trigger={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setPendingDropdownOpen((o) => !o)}
+                        className="h-7 gap-1 border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 text-xs font-semibold px-1.5"
+                      >
+                        <span>({pendingOrders.length})</span>
+                        <ChevronDown className="h-3 w-3" />
+                      </Button>
+                    }
+                  >
+                    <div className="p-2 space-y-1.5 max-h-60 overflow-y-auto">
+                      <div className="text-[11px] font-bold text-muted-foreground uppercase px-1">{isEnglish ? 'Pending Orders' : 'Ordres en attente'}</div>
+                      {pendingOrders.map((ord) => (
+                        <div key={ord.id} className="flex items-center justify-between gap-2 rounded border bg-muted/40 p-1.5 text-xs font-mono">
+                          <div>
+                            <b className="text-primary">{ord.type.replace('_', ' ').toUpperCase()}</b> {ord.lot} @ {ord.price.toFixed(digits)}
+                            {(ord.sl || ord.tp) && (
+                              <div className="text-[10px] text-muted-foreground">
+                                {ord.sl && <span className="text-red-500 mr-1.5">SL {Number(ord.sl).toFixed(digits)}</span>}
+                                {ord.tp && <span className="text-green-500">TP {Number(ord.tp).toFixed(digits)}</span>}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            onClick={() => handleCancelPendingOrder(ord.id)}
+                            className="text-muted-foreground hover:text-destructive p-1"
+                            title={isEnglish ? 'Cancel' : 'Annuler'}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </Dropdown>
+                )}
+
+                {/* Lot & Période (Dates début et fin) toujours visibles sur PC */}
+                {toolbarExtras}
+
+                {/* Solde / Équité sur très grands écrans 2xl+ (aussi disponible dans Ordre et menu Plus) */}
+                <div className="hidden 2xl:flex items-center gap-1.5 text-xs font-mono ml-1 border-l pl-1.5 border-border/50">
+                  <span className="whitespace-nowrap">
+                    {isEnglish ? 'Bal:' : 'Solde :'} <b className="text-foreground">{balance.toFixed(0)}$</b>
+                  </span>
+                  <span className="whitespace-nowrap">
+                    <b className={equity >= initialBalance ? 'text-green-500' : 'text-red-500'}>{equity.toFixed(0)}$</b>
+                  </span>
+                </div>
+              </div>
             </>
           }
         />

@@ -254,12 +254,12 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
     }
   };
 
-  const fmtShort = (dStr) => {
+  const fmtCompact = (dStr) => {
     const d = new Date(dStr);
     if (isNaN(d.getTime())) return dStr;
-    return d.toLocaleDateString(isEn ? 'en-US' : 'fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return d.toLocaleDateString(isEn ? 'en-US' : 'fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
   };
-  const label = `${fmtShort(startDate)} → ${fmtShort(endDate)}`;
+  const label = `${fmtCompact(startDate)} → ${fmtCompact(endDate)}`;
 
   const handleValidate = (customStart, customEnd) => {
     const todayStr = toInputDate(new Date());
@@ -290,7 +290,21 @@ function PeriodPicker({ startDate, endDate, onChange, onValidatePeriod, isEn = f
   return (
     <Dropdown
       open={open} setOpen={setOpen} width="w-80"
-      trigger={<PickerButton icon={CalendarRange} label={isEn ? 'Period' : 'Période'} hideLabelOnMobile value={label} onClick={() => setOpen((o) => !o)} />}
+      trigger={
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          title={isEn ? 'Select start and end dates for backtesting' : 'Choisir la date de début et la date de fin du backtesting'}
+          className="inline-flex min-w-0 items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 h-7 text-[11px] hover:bg-muted transition-colors sm:px-2 sm:h-7 sm:text-xs"
+        >
+          <CalendarRange className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <span className="hidden 2xl:inline shrink-0 text-xs text-muted-foreground">
+            {isEn ? 'Period' : 'Période'}
+          </span>
+          <span className="min-w-0 truncate text-left font-semibold tabular-nums">{label}</span>
+          <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
+        </button>
+      }
     >
       <div className="p-2.5 space-y-2.5">
         {/* Raccourcis rapides */}

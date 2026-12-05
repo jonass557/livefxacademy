@@ -601,6 +601,20 @@ function buildLineWithTextFigures({
   return figures;
 }
 
+// Vérifie qu'un outil a réellement reçu au moins 1 point cliqué sur le graphique (empêche l'apparition avant le clic)
+function hasOverlayStarted(overlay) {
+  return Array.isArray(overlay?.points) && overlay.points.length > 0 && overlay.points[0]?.value != null;
+}
+
+function makeAnchorDotFigure(pt, color = '#2563eb') {
+  return [{
+    type: 'circle',
+    attrs: { x: pt.x, y: pt.y, r: 5 },
+    styles: { style: 'stroke_fill', color: '#ffffff', borderColor: color, borderSize: 2 },
+    ignoreEvent: true,
+  }];
+}
+
 // Enregistrement unique de tous les overlays personnalisés et de l'indicateur ICT Kill Zones
 let customOverlaysRegistered = false;
 export function ensureCustomOverlaysAndIndicators() {
@@ -612,9 +626,12 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 2) return [];
-      const [p1, p2] = coordinates;
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const lineColor = overlay?.styles?.line?.color || '#3b82f6';
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], lineColor);
+      }
+      const [p1, p2] = coordinates;
       const lineSize = overlay?.styles?.line?.size || 2;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
       const dashedValue = overlay?.styles?.line?.dashedValue;
@@ -639,13 +656,16 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
+      const lineColor = overlay?.styles?.line?.color || '#3b82f6';
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], lineColor);
+      }
       const p1 = coordinates[0];
       const p2Raw = coordinates[1];
       const goLeft = p2Raw && p2Raw.x < p1.x;
       const endX = goLeft ? 0 : (bounding?.width || 1200);
       const pEnd = { x: endX, y: p1.y };
-      const lineColor = overlay?.styles?.line?.color || '#3b82f6';
       const lineSize = overlay?.styles?.line?.size || 2;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
       const dashedValue = overlay?.styles?.line?.dashedValue;
@@ -681,7 +701,7 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 2,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const p1 = coordinates[0];
       const w = bounding?.width || 1200;
       const lineColor = overlay?.styles?.line?.color || '#3b82f6';
@@ -709,7 +729,11 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
-      if (!coordinates || coordinates.length < 2) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
+      const lineColor = overlay?.styles?.line?.color || '#3b82f6';
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], lineColor);
+      }
       const [p1, p2] = coordinates;
       const w = bounding?.width || 1200;
       const h = bounding?.height || 800;
@@ -720,7 +744,6 @@ export function ensureCustomOverlaysAndIndicators() {
         const scale = Math.max(w, h) * 2 / Math.hypot(dx, dy);
         pFar = { x: p1.x + dx * scale, y: p1.y + dy * scale };
       }
-      const lineColor = overlay?.styles?.line?.color || '#3b82f6';
       const lineSize = overlay?.styles?.line?.size || 2;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
       const dashedValue = overlay?.styles?.line?.dashedValue;
@@ -756,7 +779,7 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 30,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const lineColor = overlay?.styles?.line?.color || '#3b82f6';
       const lineSize = overlay?.styles?.line?.size || 2.5;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
@@ -844,17 +867,13 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay, bounding }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
       if (ext.hidden) return [];
 
       const a = coordinates[0];
-      if (coordinates.length < 2) {
-        return [{
-          type: 'circle',
-          attrs: { x: a.x, y: a.y, r: 5 },
-          styles: { style: 'stroke_fill', color: '#ffffff', borderColor: '#2563eb', borderSize: 2 },
-        }];
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(a, '#2563eb');
       }
       const b = coordinates[1];
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
@@ -998,17 +1017,13 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay, bounding }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
       if (ext.hidden) return [];
 
       const p1 = coordinates[0];
-      if (coordinates.length < 2) {
-        return [{
-          type: 'circle',
-          attrs: { x: p1.x, y: p1.y, r: 5 },
-          styles: { style: 'stroke_fill', color: '#ffffff', borderColor: '#2563eb', borderSize: 2 },
-        }];
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(p1, '#2563eb');
       }
       const p2 = coordinates[1];
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
@@ -1195,7 +1210,7 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 2,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
       if (ext.hidden) return [];
 
@@ -1267,12 +1282,15 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
+      const color = overlay?.styles?.line?.color || '#3b82f6';
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], color);
+      }
       const p1 = coordinates[0];
-      const p2 = coordinates[1] || { x: p1.x + 70, y: p1.y - 35 };
+      const p2 = coordinates[1];
       const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
-      const color = overlay?.styles?.line?.color || '#3b82f6';
       const size = (overlay?.styles?.line?.size || 2) * toolScale;
       const lineStyle = overlay?.styles?.line?.style || 'solid';
       const dashedValue = overlay?.styles?.line?.dashedValue;
@@ -1303,7 +1321,7 @@ export function ensureCustomOverlaysAndIndicators() {
     totalStep: 2,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const p = coordinates[0];
       const scale = Math.max(0.4, Math.min(2.5, Number(overlay?.extendData?.toolScale) || 1));
       const color = overlay?.styles?.line?.color || '#3b82f6';
@@ -1319,9 +1337,9 @@ export function ensureCustomOverlaysAndIndicators() {
   registerOverlay({
     name: 'arrowUp',
     totalStep: 2,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const p = coordinates[0];
       const scale = Math.max(0.4, Math.min(2.5, Number(overlay?.extendData?.toolScale) || 1));
       const color = overlay?.styles?.line?.color || overlay?.styles?.polygon?.borderColor || '#22c55e';
@@ -1335,9 +1353,9 @@ export function ensureCustomOverlaysAndIndicators() {
   registerOverlay({
     name: 'arrowDown',
     totalStep: 2,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const p = coordinates[0];
       const scale = Math.max(0.4, Math.min(2.5, Number(overlay?.extendData?.toolScale) || 1));
       const color = overlay?.styles?.line?.color || overlay?.styles?.polygon?.borderColor || '#ef4444';
@@ -1381,20 +1399,25 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     }
 
     if (slice.length > 0) {
-      // Chercher à partir de quelle bougie le prix est dans ou touche la zone de l'outil
-      const minZonePrice = Math.min(entryPrice, tpPrice, slPrice);
-      const maxZonePrice = Math.max(entryPrice, tpPrice, slPrice);
-      let activeStart = 0;
+      // Chercher la PREMIÈRE bougie dans la zone qui touche ou traverse le prix d'entrée (entryPrice)
+      // Tant que le prix n'a pas réellement touché la zone d'entrée de l'outil, aucune évolution ni ligne pointillée ne doit apparaître !
+      let activeStart = -1;
       for (let k = 0; k < slice.length; k++) {
         const c = slice[k].candle;
-        if (c.high >= minZonePrice && c.low <= maxZonePrice) {
+        const prev = k > 0 ? slice[k - 1].candle : (slice[k].index > 0 ? candles[slice[k].index - 1] : null);
+        const touchedEntry = c.low <= entryPrice && c.high >= entryPrice;
+        const crossedGap = prev != null && (
+          (prev.close < entryPrice && c.low >= entryPrice) ||
+          (prev.close > entryPrice && c.high <= entryPrice)
+        );
+        if (touchedEntry || crossedGap) {
           activeStart = k;
           break;
         }
       }
 
-      const activeSlice = slice.slice(activeStart);
-      if (activeSlice.length > 0) {
+      if (activeStart >= 0) {
+        const activeSlice = slice.slice(activeStart);
         let hitTp = null;
         let hitSl = null;
         let bestFavorable = null;
@@ -1439,13 +1462,8 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
           targetPrice = hitSl.price;
           targetItem = hitSl.item;
         } else if (bestFavorable) {
-          // Si le prix a évolué dans le sens du trade (ou close final dans la boîte), utiliser la clôture de la dernière bougie de la boîte ou l'extrême atteint dans la zone
           const lastClose = lastPoint.candle.close;
-          if (isLong) {
-            targetPrice = lastClose !== entryPrice ? lastClose : bestFavorable.price;
-          } else {
-            targetPrice = lastClose !== entryPrice ? lastClose : bestFavorable.price;
-          }
+          targetPrice = lastClose !== entryPrice ? lastClose : bestFavorable.price;
           targetItem = lastPoint;
         }
 
@@ -1457,18 +1475,13 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
             targetX = Math.max(left + 12, Math.min(right, px));
           }
         }
-        return { price: targetPrice, y: targetY, x: targetX };
+        return { price: targetPrice, y: targetY, x: targetX, hasEntered: true };
       }
     }
   }
 
-  // Fallback : dernier prix connu du graphique
-  const rawCurrent = overlay?.extendData?.currentPrice;
-  const fallbackPrice = (rawCurrent != null && Number.isFinite(Number(rawCurrent)))
-    ? Number(rawCurrent)
-    : (getChartLatestPrice(overlay?.extendData?.symbol) ?? getChartLatestPrice() ?? entryPrice);
-  const fallbackY = (fallbackPrice != null && yAxis?.convertToPixel) ? yAxis.convertToPixel(fallbackPrice) : null;
-  return { price: fallbackPrice, y: fallbackY, x: right };
+  // Tant que le prix n'a pas touché la zone d'entrée de l'outil, ne tracer aucune évolution ni pointillés
+  return { price: entryPrice, y: null, x: null, hasEntered: false };
 }
 
   // 7b. Position Long (Risk / Reward TradingView — évolution du prix avec diagonale pointillée et double teinte zone évoluée / non évoluée)
@@ -1477,16 +1490,18 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay, xAxis, yAxis }) => {
-      if (!coordinates || coordinates.length < 1) return [];
-      const pEntry = coordinates[0];
-      const pTp = coordinates[1] || { x: pEntry.x + 120, y: pEntry.y - 55 };
-      const pSl = coordinates[2] || { x: pTp.x, y: pEntry.y + Math.max(25, Math.abs(pEntry.y - pTp.y) * 0.55) };
-      const left = Math.min(pEntry.x, pTp.x, pSl.x);
-      const right = Math.max(left + 80, pEntry.x, pTp.x, pSl.x);
-      const midX = (left + right) / 2;
-
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const ext = overlay.extendData || {};
       if (ext.hidden) return [];
+      const pEntry = coordinates[0];
+      if (coordinates.length < 2 || !Array.isArray(overlay.points) || overlay.points.length < 2) {
+        return makeAnchorDotFigure(pEntry, ext.profitColor || '#089981');
+      }
+      const pTp = coordinates[1];
+      const pSl = coordinates[2] || { x: pTp.x, y: pEntry.y + Math.max(20, Math.abs(pEntry.y - pTp.y) * 0.55) };
+      const left = Math.min(pEntry.x, pTp.x, pSl.x);
+      const right = Math.max(left + 32, pEntry.x, pTp.x, pSl.x);
+      const midX = (left + right) / 2;
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
       const labelFontSize = Math.max(7, Math.round(((Number(ext.fontSize) || 12) * toolScale)));
       const profitColor = ext.profitColor || '#089981';
@@ -1634,7 +1649,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     },
     createYAxisFigures: ({ coordinates, overlay, bounding, precision, yAxis }) => {
       if (overlay.extendData?.hidden || overlay.extendData?.showPriceLabels === false) return [];
-      if (!coordinates || coordinates.length < 1 || !isOverlayCurrentlySelected(overlay)) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 2 || !Array.isArray(overlay.points) || overlay.points.length < 2 || !isOverlayCurrentlySelected(overlay)) return [];
       const entryPrice = overlay.points[0]?.value || 0;
       const tpPrice = overlay.points[1]?.value || 0;
       const slPrice = overlay.points[2]?.value ?? (entryPrice - Math.abs(tpPrice - entryPrice) * 0.5);
@@ -1688,16 +1703,18 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay, xAxis, yAxis }) => {
-      if (!coordinates || coordinates.length < 1) return [];
-      const pEntry = coordinates[0];
-      const pTp = coordinates[1] || { x: pEntry.x + 120, y: pEntry.y + 55 };
-      const pSl = coordinates[2] || { x: pTp.x, y: pEntry.y - Math.max(25, Math.abs(pTp.y - pEntry.y) * 0.55) };
-      const left = Math.min(pEntry.x, pTp.x, pSl.x);
-      const right = Math.max(left + 80, pEntry.x, pTp.x, pSl.x);
-      const midX = (left + right) / 2;
-
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const ext = overlay.extendData || {};
       if (ext.hidden) return [];
+      const pEntry = coordinates[0];
+      if (coordinates.length < 2 || !Array.isArray(overlay.points) || overlay.points.length < 2) {
+        return makeAnchorDotFigure(pEntry, ext.stopColor || '#f23645');
+      }
+      const pTp = coordinates[1];
+      const pSl = coordinates[2] || { x: pTp.x, y: pEntry.y - Math.max(20, Math.abs(pTp.y - pEntry.y) * 0.55) };
+      const left = Math.min(pEntry.x, pTp.x, pSl.x);
+      const right = Math.max(left + 32, pEntry.x, pTp.x, pSl.x);
+      const midX = (left + right) / 2;
       const toolScale = Math.max(0.4, Math.min(2.5, Number(ext.toolScale) || 1));
       const labelFontSize = Math.max(7, Math.round(((Number(ext.fontSize) || 12) * toolScale)));
       const profitColor = ext.profitColor || '#089981';
@@ -1845,7 +1862,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     },
     createYAxisFigures: ({ coordinates, overlay, bounding, precision, yAxis }) => {
       if (overlay.extendData?.hidden || overlay.extendData?.showPriceLabels === false) return [];
-      if (!coordinates || coordinates.length < 1 || !isOverlayCurrentlySelected(overlay)) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 2 || !Array.isArray(overlay.points) || overlay.points.length < 2 || !isOverlayCurrentlySelected(overlay)) return [];
       const entryPrice = overlay.points[0]?.value || 0;
       const tpPrice = overlay.points[1]?.value || 0;
       const slPrice = overlay.points[2]?.value ?? (entryPrice + Math.abs(entryPrice - tpPrice) * 0.5);
@@ -1984,6 +2001,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       points.push(performPoint);
     },
     createPointFigures: ({ coordinates, overlay }) => {
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const color = overlay?.styles?.line?.color || '#f59e0b';
       const size = overlay?.styles?.line?.size || 2.5;
       return [{
@@ -2000,7 +2018,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 7,
     needDefaultPointFigure: true,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const labels = ['(0)', '(1)', '(2)', '(3)', '(4)', '(5)'];
       const scale = Math.max(0.4, Math.min(2.5, Number(overlay?.extendData?.toolScale) || 1));
       const fontSize = Math.max(7, Math.round(((Number(overlay?.extendData?.fontSize) || 11) * scale)));
@@ -2026,7 +2044,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 5,
     needDefaultPointFigure: true,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const labels = ['(0)', '(A)', '(B)', '(C)'];
       const scale = Math.max(0.4, Math.min(2.5, Number(overlay?.extendData?.toolScale) || 1));
       const fontSize = Math.max(7, Math.round(((Number(overlay?.extendData?.fontSize) || 11) * scale)));
@@ -2052,9 +2070,12 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], overlay?.styles?.polygon?.borderColor || overlay?.styles?.line?.color || '#10b981');
+      }
       const a = coordinates[0];
-      const b = coordinates[1] || { x: a.x + 100, y: a.y + 60 };
+      const b = coordinates[1];
       const minX = Math.min(a.x, b.x);
       const maxX = Math.max(a.x, b.x);
       const minY = Math.min(a.y, b.y);
@@ -2137,9 +2158,13 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
+      const color = overlay?.styles?.line?.color || '#3b82f6';
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], color);
+      }
       const p1 = coordinates[0];
-      const p2 = coordinates[1] || { x: p1.x + 80, y: p1.y - 35 };
+      const p2 = coordinates[1];
       const dx = p2.x - p1.x;
       const dy = p2.y - p1.y;
       const w = bounding?.width || 1400;
@@ -2148,7 +2173,6 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
       const scale = Math.max(w, h) * 2.5 / len;
       const pA = { x: p1.x - dx * scale, y: p1.y - dy * scale };
       const pB = { x: p1.x + dx * scale, y: p1.y + dy * scale };
-      const color = overlay?.styles?.line?.color || '#3b82f6';
       const size = overlay?.styles?.line?.size || 2;
       const style = overlay?.styles?.line?.style || 'solid';
       const figs = [{ type: 'line', attrs: { coordinates: [pA, pB] }, styles: { color, size, style } }];
@@ -2164,10 +2188,13 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
-      const p1 = coordinates[0];
-      const p2 = coordinates[1] || { x: p1.x + 90, y: p1.y - 40 };
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const color = overlay?.styles?.line?.color || '#3b82f6';
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], color);
+      }
+      const p1 = coordinates[0];
+      const p2 = coordinates[1];
       const size = overlay?.styles?.line?.size || 2;
       const v1 = overlay.points?.[0]?.value || 0;
       const v2 = overlay.points?.[1]?.value || v1;
@@ -2191,7 +2218,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 2,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const p = coordinates[0];
       const w = bounding?.width || 1400;
       const h = bounding?.height || 900;
@@ -2209,9 +2236,12 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], '#2962ff');
+      }
       const p1 = coordinates[0];
-      const p2 = coordinates[1] || { x: p1.x + 100, y: p1.y - 60 };
+      const p2 = coordinates[1];
       const minX = Math.min(p1.x, p2.x);
       const maxX = Math.max(p1.x, p2.x);
       const minY = Math.min(p1.y, p2.y);
@@ -2247,11 +2277,14 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 3,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
-      const p1 = coordinates[0];
-      const p2 = coordinates[1] || { x: p1.x + 50, y: p1.y };
-      const r = Math.max(8, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const color = overlay?.styles?.line?.color || '#3b82f6';
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], color);
+      }
+      const p1 = coordinates[0];
+      const p2 = coordinates[1];
+      const r = Math.max(8, Math.hypot(p2.x - p1.x, p2.y - p1.y));
       const figs = [
         { type: 'circle', attrs: { x: p1.x, y: p1.y, r }, styles: { style: 'stroke_fill', color: hexToRgba(color, 0.14), borderColor: color, borderSize: overlay?.styles?.line?.size || 2 } },
       ];
@@ -2267,11 +2300,14 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 4,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
-      const p1 = coordinates[0];
-      const p2 = coordinates[1] || { x: p1.x + 70, y: p1.y };
-      const p3 = coordinates[2] || { x: (p1.x + p2.x) / 2, y: p1.y - 55 };
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const color = overlay?.styles?.line?.color || '#3b82f6';
+      if (coordinates.length < 2 || overlay.points.length < 2) {
+        return makeAnchorDotFigure(coordinates[0], color);
+      }
+      const p1 = coordinates[0];
+      const p2 = coordinates[1];
+      const p3 = coordinates[2] || { x: (p1.x + p2.x) / 2, y: p1.y - 55 };
       const figs = [
         { type: 'polygon', attrs: { coordinates: [p1, p2, p3] }, styles: { style: 'stroke_fill', color: hexToRgba(color, 0.16), borderColor: color, borderSize: overlay?.styles?.line?.size || 2 } },
       ];
@@ -2287,7 +2323,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 6,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const labels = overlay?.extendData?.labels || ['X', 'A', 'B', 'C', 'D'];
       const color = overlay?.styles?.line?.color || '#3b82f6';
       const figs = [{ type: 'line', attrs: { coordinates }, styles: { color, size: overlay?.styles?.line?.size || 2 } }];
@@ -2312,7 +2348,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 4,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
-      if (!coordinates || coordinates.length < 2) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 2 || overlay.points.length < 2) return [];
       const p0 = coordinates[0];
       const p1 = coordinates[1];
       const p2 = coordinates[2] || { x: p1.x + 20, y: p0.y + 40 };
@@ -2339,6 +2375,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 2,
     performEventMoveForDrawing: ({ points, performPoint }) => { points.push(performPoint); },
     createPointFigures: ({ coordinates, overlay }) => {
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const color = overlay?.styles?.line?.color || '#facc15';
       return [{ type: 'line', attrs: { coordinates }, styles: { size: 14, color: hexToRgba(color, 0.35) } }];
     },
@@ -2349,7 +2386,7 @@ function resolvePositionPriceProgress({ overlay, isLong, entryPrice, tpPrice, sl
     totalStep: 2,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      if (!coordinates || coordinates.length < 1) return [];
+      if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
       const p = coordinates[0];
       const ext = typeof overlay.extendData === 'object' ? overlay.extendData : {};
       const iconText = ext.icon || ext.text || '🚀';
@@ -3043,12 +3080,16 @@ export function Dropdown({ trigger, open, setOpen, children, align = 'left', wid
     const updatePos = () => {
       if (!ref.current || typeof window === 'undefined') return;
       const rect = ref.current.getBoundingClientRect();
-      const isRight = align === 'right' || rect.left > window.innerWidth * 0.55;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const isRight = align === 'right' || rect.left > vw * 0.55;
+      const top = Math.min(rect.bottom + 6, Math.max(48, vh - 200));
       setCoords({
-        top: Math.min(rect.bottom + 6, window.innerHeight - 120),
-        left: Math.max(8, Math.min(rect.left, window.innerWidth - 260)),
-        right: Math.max(8, window.innerWidth - rect.right),
-        alignRight: isRight,
+        top,
+        left: vw < 480 ? 8 : Math.max(8, Math.min(rect.left, vw - 336)),
+        right: vw < 480 ? 8 : Math.max(8, vw - rect.right),
+        alignRight: vw >= 480 && isRight,
+        maxH: Math.max(200, vh - top - 12),
       });
     };
     updatePos();
@@ -3076,12 +3117,14 @@ export function Dropdown({ trigger, open, setOpen, children, align = 'left', wid
           ref={menuRef}
           data-chart-dropdown
           onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           style={{
             position: 'fixed',
             top: `${coords.top}px`,
+            maxHeight: `${coords.maxH || 480}px`,
             ...(coords.alignRight ? { right: `${coords.right}px` } : { left: `${coords.left}px` }),
           }}
-          className={`z-[120] max-w-[calc(100vw-1rem)] max-h-[80vh] overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-2xl ${width}`}
+          className={`z-[130] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-2xl ${width}`}
         >
           {children}
         </div>
@@ -3452,6 +3495,9 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     const chart = chartRef?.current;
     if (!chart) return null;
     chart._lfxSaveDrawings = saveDrawings;
+    touchDragInfoRef.current = null;
+    setActiveSelectedOverlayId(null);
+    setSelectedOverlay(null);
 
     // Si un outil précédent était resté en attente de dessin non posé, le finaliser ou nettoyer
     if (drawingOverlayIdRef.current) {
@@ -3886,7 +3932,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       const y = clientY - rect.top;
       if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
 
-      // 0. Si un outil 2-points attend le 2e clic après le 1er clic (mode suivi curseur) :
+      // 0. Si un outil 2-points ou Position attend le 2e clic après le 1er clic (mode suivi curseur) :
       if (touchDragInfoRef.current?.mode === 'create_2pt_follow') {
         const info = touchDragInfoRef.current;
         const ov = chart.getOverlayById?.(info.overlayId);
@@ -3897,6 +3943,38 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             : { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: pt2.value };
           try {
             chart.overrideOverlay?.({ id: info.overlayId, points: [info.pt1, finalPt2] });
+            finalizeKLineDrawing(chart, ov);
+          } catch (_) {}
+          drawingOverlayIdRef.current = null;
+          touchDragInfoRef.current = null;
+          try { chart.setScrollEnabled?.(true); } catch (_) {}
+          setActiveSelectedOverlayId(info.overlayId);
+          setSelectedOverlay(ov);
+          setTimeout(() => saveDrawings(), 60);
+          rawEvent?.stopPropagation?.();
+          return;
+        }
+      }
+
+      if (touchDragInfoRef.current?.mode === 'create_pos_follow') {
+        const info = touchDragInfoRef.current;
+        const ov = chart.getOverlayById?.(info.overlayId);
+        const pt2 = pxToPt(chart, Math.max(x, Math.min(rect.width - 68, x)), y);
+        if (ov && pt2) {
+          const entryVal = info.pt1.value;
+          const minDelta = Math.abs(entryVal) * 0.0008 || 0.0005;
+          const delta = Math.max(Math.abs((pt2.value ?? entryVal) - entryVal), minDelta);
+          const tpVal = info.isLong ? entryVal + delta : entryVal - delta;
+          const slVal = info.isLong ? entryVal - delta * 0.6 : entryVal + delta * 0.6;
+          try {
+            chart.overrideOverlay?.({
+              id: info.overlayId,
+              points: [
+                info.pt1,
+                { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: tpVal },
+                { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: slVal },
+              ],
+            });
             finalizeKLineDrawing(chart, ov);
           } catch (_) {}
           drawingOverlayIdRef.current = null;
@@ -3952,20 +4030,14 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           rawEvent?.stopPropagation?.();
           try { chart.setScrollEnabled?.(false); } catch (_) {}
 
-          const rightPx = Math.min(rect.width - 75, x + 105);
           if (ov.name === 'positionLong' || ov.name === 'positionShort') {
             const isLong = ov.name === 'positionLong';
-            const tpY = isLong ? Math.max(18, y - 56) : Math.min(rect.height - 28, y + 56);
-            const slY = isLong ? Math.min(rect.height - 28, y + 38) : Math.max(18, y - 38);
-            const ptTp = pxToPt(chart, rightPx, tpY) || { ...pt1, value: isLong ? pt1.value * 1.003 : pt1.value * 0.997 };
-            const ptSl = pxToPt(chart, rightPx, slY) || { ...pt1, value: isLong ? pt1.value * 0.998 : pt1.value * 1.002 };
-
+            // Dépose UNIQUEMENT le point d'entrée (#1) là où l'utilisateur a cliqué : aucune boîte pré-dimensionnée !
+            // L'outil s'étire ensuite en direct quand l'utilisateur glisse ou clique sur le 2e point.
             chart.overrideOverlay?.({
               id: ovId,
-              points: [pt1, ptTp, ptSl],
+              points: [pt1],
             });
-            finalizeKLineDrawing(chart, ov);
-            drawingOverlayIdRef.current = null;
             setActiveSelectedOverlayId(ovId);
             setSelectedOverlay(ov);
 
@@ -3974,8 +4046,6 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
               overlayId: ovId,
               isLong,
               pt1,
-              defaultTp: ptTp,
-              defaultSl: ptSl,
               startX: clientX,
               startY: clientY,
               hasDragged: false,
@@ -4092,32 +4162,31 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         return;
       }
 
-      if (info.mode === 'create_pos') {
+      if (info.mode === 'create_pos' || info.mode === 'create_pos_follow') {
         const dist = Math.hypot(clientX - info.startX, clientY - info.startY);
-        if (dist > 6) {
-          info.hasDragged = true;
+        if (info.mode === 'create_pos_follow' || dist > 4) {
+          if (info.mode === 'create_pos') info.hasDragged = true;
           preventDef?.();
-          const ptCur = pxToPt(chart, Math.max(curX, Math.min(rect.width - 68, clientX - rect.left)), curY);
+          const ptCur = pxToPt(chart, Math.max(4, Math.min(rect.width - 68, clientX - rect.left)), curY);
           if (ptCur && ptCur.value != null) {
             const entryVal = info.pt1.value;
-            const delta = Math.abs(ptCur.value - entryVal);
-            if (delta > 0) {
-              const tpVal = info.isLong ? entryVal + delta : entryVal - delta;
-              const slVal = info.isLong ? entryVal - delta * 0.6 : entryVal + delta * 0.6;
-              const endTs = ptCur.timestamp;
-              const endIdx = ptCur.dataIndex != null ? ptCur.dataIndex : info.defaultTp.dataIndex;
-              try {
-                chart.overrideOverlay?.({
-                  id: info.overlayId,
-                  points: [
-                    info.pt1,
-                    { timestamp: endTs, dataIndex: endIdx, value: tpVal },
-                    { timestamp: endTs, dataIndex: endIdx, value: slVal },
-                  ],
-                });
-                chart.adjustPaneViewport?.(false, true, true, true, true);
-              } catch (_) {}
-            }
+            const minDelta = Math.abs(entryVal) * 0.0004 || 0.0002;
+            const delta = Math.max(Math.abs(ptCur.value - entryVal), minDelta);
+            const tpVal = info.isLong ? entryVal + delta : entryVal - delta;
+            const slVal = info.isLong ? entryVal - delta * 0.6 : entryVal + delta * 0.6;
+            const endTs = ptCur.timestamp;
+            const endIdx = ptCur.dataIndex;
+            try {
+              chart.overrideOverlay?.({
+                id: info.overlayId,
+                points: [
+                  info.pt1,
+                  { timestamp: endTs, dataIndex: endIdx, value: tpVal },
+                  { timestamp: endTs, dataIndex: endIdx, value: slVal },
+                ],
+              });
+              chart.adjustPaneViewport?.(false, true, true, true, true);
+            } catch (_) {}
           }
         }
         return;
@@ -4226,9 +4295,9 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       const chart = chartRef?.current;
       if (touchDragInfoRef.current) {
         const info = touchDragInfoRef.current;
-        // Si clic rapide sans glisser sur un outil 2-points (souris ou tactile) : passer en mode suivi jusqu'au 2e clic !
-        if (info.mode === 'create_2pt' && !info.hasDragged) {
-          info.mode = 'create_2pt_follow';
+        // Si clic rapide sans glisser sur un outil 2-points ou Position : passer en mode suivi jusqu'au 2e clic pour étirer !
+        if ((info.mode === 'create_2pt' || info.mode === 'create_pos') && !info.hasDragged) {
+          info.mode = info.mode === 'create_pos' ? 'create_pos_follow' : 'create_2pt_follow';
           rawEvent?.stopPropagation?.();
           return;
         }
