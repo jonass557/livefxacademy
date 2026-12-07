@@ -31,17 +31,22 @@ const DERIV_TO_YAHOO_SYMBOL = {
   frxEURJPY: 'EURJPY=X',
   frxGBPJPY: 'GBPJPY=X',
   frxEURCHF: 'EURCHF=X',
+  frxEURCAD: 'EURCAD=X',
   frxEURAUD: 'EURAUD=X',
   frxEURNZD: 'EURNZD=X',
+  frxGBPCHF: 'GBPCHF=X',
   frxGBPAUD: 'GBPAUD=X',
   frxGBPCAD: 'GBPCAD=X',
   frxGBPNZD: 'GBPNZD=X',
   frxAUDJPY: 'AUDJPY=X',
+  frxAUDCHF: 'AUDCHF=X',
   frxCADJPY: 'CADJPY=X',
+  frxCADCHF: 'CADCHF=X',
   frxCHFJPY: 'CHFJPY=X',
   frxAUDCAD: 'AUDCAD=X',
   frxAUDNZD: 'AUDNZD=X',
   frxNZDCAD: 'NZDCAD=X',
+  frxNZDCHF: 'NZDCHF=X',
   frxNZDJPY: 'NZDJPY=X',
   frxXAUUSD: 'GC=F',
   frxXAGUSD: 'SI=F',
@@ -61,30 +66,35 @@ const DERIV_TO_YAHOO_SYMBOL = {
 // Marchés exposés, groupés par catégorie (pip = taille d'un point).
 // Tous disponibles via ticks_history sans autorisation (app_id suffit).
 const SYMBOLS = [
-  // --- Forex ---
+  // --- Forex Majors (7) & Minors (21) ---
   { symbol: 'frxEURUSD', name: 'EUR/USD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxGBPUSD', name: 'GBP/USD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxUSDJPY', name: 'USD/JPY', pip: 0.01, category: 'forex' },
-  { symbol: 'frxAUDUSD', name: 'AUD/USD', pip: 0.0001, category: 'forex' },
-  { symbol: 'frxUSDCAD', name: 'USD/CAD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxUSDCHF', name: 'USD/CHF', pip: 0.0001, category: 'forex' },
+  { symbol: 'frxUSDCAD', name: 'USD/CAD', pip: 0.0001, category: 'forex' },
+  { symbol: 'frxAUDUSD', name: 'AUD/USD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxNZDUSD', name: 'NZD/USD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxEURGBP', name: 'EUR/GBP', pip: 0.0001, category: 'forex' },
   { symbol: 'frxEURJPY', name: 'EUR/JPY', pip: 0.01, category: 'forex' },
-  { symbol: 'frxGBPJPY', name: 'GBP/JPY', pip: 0.01, category: 'forex' },
   { symbol: 'frxEURCHF', name: 'EUR/CHF', pip: 0.0001, category: 'forex' },
+  { symbol: 'frxEURCAD', name: 'EUR/CAD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxEURAUD', name: 'EUR/AUD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxEURNZD', name: 'EUR/NZD', pip: 0.0001, category: 'forex' },
-  { symbol: 'frxGBPAUD', name: 'GBP/AUD', pip: 0.0001, category: 'forex' },
+  { symbol: 'frxGBPJPY', name: 'GBP/JPY', pip: 0.01, category: 'forex' },
+  { symbol: 'frxGBPCHF', name: 'GBP/CHF', pip: 0.0001, category: 'forex' },
   { symbol: 'frxGBPCAD', name: 'GBP/CAD', pip: 0.0001, category: 'forex' },
+  { symbol: 'frxGBPAUD', name: 'GBP/AUD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxGBPNZD', name: 'GBP/NZD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxAUDJPY', name: 'AUD/JPY', pip: 0.01, category: 'forex' },
-  { symbol: 'frxCADJPY', name: 'CAD/JPY', pip: 0.01, category: 'forex' },
-  { symbol: 'frxCHFJPY', name: 'CHF/JPY', pip: 0.01, category: 'forex' },
+  { symbol: 'frxAUDCHF', name: 'AUD/CHF', pip: 0.0001, category: 'forex' },
   { symbol: 'frxAUDCAD', name: 'AUD/CAD', pip: 0.0001, category: 'forex' },
   { symbol: 'frxAUDNZD', name: 'AUD/NZD', pip: 0.0001, category: 'forex' },
-  { symbol: 'frxNZDCAD', name: 'NZD/CAD', pip: 0.0001, category: 'forex' },
+  { symbol: 'frxCADJPY', name: 'CAD/JPY', pip: 0.01, category: 'forex' },
+  { symbol: 'frxCADCHF', name: 'CAD/CHF', pip: 0.0001, category: 'forex' },
+  { symbol: 'frxCHFJPY', name: 'CHF/JPY', pip: 0.01, category: 'forex' },
   { symbol: 'frxNZDJPY', name: 'NZD/JPY', pip: 0.01, category: 'forex' },
+  { symbol: 'frxNZDCHF', name: 'NZD/CHF', pip: 0.0001, category: 'forex' },
+  { symbol: 'frxNZDCAD', name: 'NZD/CAD', pip: 0.0001, category: 'forex' },
   // --- Métaux ---
   { symbol: 'frxXAUUSD', name: 'Or (XAU/USD)', pip: 0.1, category: 'metal' },
   { symbol: 'frxXAGUSD', name: 'Argent (XAG/USD)', pip: 0.01, category: 'metal' },
@@ -268,19 +278,20 @@ function generateFallbackCandles({ symbol, granularity, startEpoch, endEpoch, co
   let price = 100;
   let pip = meta.pip || 0.0001;
 
-  const s = String(symbol || '').toUpperCase();
-  if (s.includes('EURUSD')) { price = 1.0850; pip = 0.0001; }
-  else if (s.includes('GBPUSD')) { price = 1.3050; pip = 0.0001; }
-  else if (s.includes('USDJPY')) { price = 152.20; pip = 0.01; }
-  else if (s.includes('USDCHF')) { price = 0.8850; pip = 0.0001; }
-  else if (s.includes('USDCAD')) { price = 1.3850; pip = 0.0001; }
-  else if (s.includes('AUDUSD')) { price = 0.6650; pip = 0.0001; }
-  else if (s.includes('NZDUSD')) { price = 0.6050; pip = 0.0001; }
-  else if (s.includes('EURGBP')) { price = 0.8550; pip = 0.0001; }
-  else if (s.includes('EURJPY')) { price = 163.50; pip = 0.01; }
-  else if (s.includes('GBPJPY')) { price = 195.80; pip = 0.01; }
+  const s = String(symbol || '').toUpperCase().replace(/^FRX/, '');
+  const fxPrices = {
+    EURUSD: 1.0850, GBPUSD: 1.2720, USDJPY: 154.50, USDCHF: 0.8840, USDCAD: 1.3850, AUDUSD: 0.6580, NZDUSD: 0.5980,
+    EURGBP: 0.8530, EURJPY: 167.60, EURCHF: 0.9380, EURCAD: 1.4820, EURAUD: 1.6480, EURNZD: 1.8150,
+    GBPJPY: 196.50, GBPCHF: 1.1240, GBPCAD: 1.7620, GBPAUD: 1.9330, GBPNZD: 2.1280,
+    AUDJPY: 101.60, AUDCHF: 0.5810, AUDCAD: 0.9110, AUDNZD: 1.1010,
+    CADJPY: 111.50, CADCHF: 0.6380, CHFJPY: 174.70,
+    NZDJPY: 92.40, NZDCHF: 0.5280, NZDCAD: 0.8280,
+  };
+  if (fxPrices[s] != null) { price = fxPrices[s]; pip = s.includes('JPY') ? 0.01 : 0.0001; }
   else if (s.includes('XAU') || s.includes('GOLD')) { price = 2650.0; pip = 0.1; }
   else if (s.includes('XAG') || s.includes('SILVER')) { price = 31.50; pip = 0.01; }
+  else if (s.includes('XPT')) { price = 960.0; pip = 0.1; }
+  else if (s.includes('XPD')) { price = 1020.0; pip = 0.1; }
   else if (s.includes('BTC')) { price = 67500.0; pip = 1; }
   else if (s.includes('ETH')) { price = 2620.0; pip = 0.1; }
   else if (s.includes('SPC') || s.includes('500')) { price = 5850.0; pip = 1; }

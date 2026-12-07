@@ -3337,6 +3337,14 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     });
     try {
       const json = JSON.stringify(drawings);
+      // Protection : ne jamais écraser des tracés existants par une liste vide lors d'un montage/rechargement transitoire
+      if (drawings.length === 0) {
+        const prev = localStorage.getItem(storageKey);
+        if (prev && prev !== '[]' && activeOverlayIdsRef.current.size === 0 && !chart._lfxAllowEmptySave) {
+          return;
+        }
+      }
+      chart._lfxAllowEmptySave = false;
       localStorage.setItem(storageKey, json);
       if (!isApplyingHistoryRef.current) {
         const stack = historyStackRef.current;
@@ -3373,6 +3381,9 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     const id = typeof target === 'string' ? target : target?.id;
     if (id) {
       activeOverlayIdsRef.current.delete(id);
+      if (activeOverlayIdsRef.current.size === 0) {
+        chart._lfxAllowEmptySave = true;
+      }
       try {
         chart.removeOverlay({ id });
       } catch (_) {
@@ -3396,6 +3407,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     const chart = chartRef?.current;
     if (!chart) return;
     activeOverlayIdsRef.current.clear();
+    chart._lfxAllowEmptySave = true;
     try {
       chart.removeOverlay({ groupId: 'draw' });
     } catch (_) {}
@@ -3458,7 +3470,11 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
               setEditTick((t) => t + 1);
               return true;
             },
-            onRightClick: ({ overlay }) => { deleteOverlay(overlay); return true; },
+            onRightClick: ({ overlay }) => {
+              // Ne pas supprimer sur clic droit / appui long mobile : sélectionner simplement l'outil
+              setSelectedOverlay(overlay);
+              return true;
+            },
           });
           if (id) {
             activeOverlayIdsRef.current.add(id);
@@ -3466,21 +3482,24 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         });
       }
     } catch (_) {}
-  }, [chartRef, getStorageKey, getLegacyStorageKey, deleteOverlay, saveDrawings]);
+  }, [chartRef, getStorageKey, getLegacyStorageKey, saveDrawings]);
 
-  // Restauration au montage et lors du changement de symbole ou de timeframe (avec sauvegarde préalable du symbole précédent)
+  // Restauration au montage et lors du changement réel de symbole (jamais de suppression au changement de timeframe !)
+  const lastDrawingKeyRef = useRef(null);
   useEffect(() => {
     const chart = chartRef?.current;
     const currentKey = getStorageKey();
-    if (chart) {
+    const symbolChanged = lastDrawingKeyRef.current !== null && lastDrawingKeyRef.current !== currentKey;
+    lastDrawingKeyRef.current = currentKey;
+
+    if (chart && symbolChanged) {
       activeOverlayIdsRef.current.clear();
       try { chart.removeOverlay({ groupId: 'draw' }); } catch (_) {}
       setSelectedOverlay(null);
     }
-    const t1 = setTimeout(() => restoreDrawings(), 80);
-    const t2 = setTimeout(() => restoreDrawings(), 350);
-    const t3 = setTimeout(() => restoreDrawings(), 1000);
-    const t4 = setTimeout(() => restoreDrawings(), 2200);
+    const t1 = setTimeout(() => restoreDrawings(), 60);
+    const t2 = setTimeout(() => restoreDrawings(), 300);
+    const t3 = setTimeout(() => restoreDrawings(), 900);
     return () => {
       if (activeOverlayIdsRef.current.size > 0) {
         saveDrawingsForKey(currentKey);
@@ -3488,9 +3507,14 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
-      clearTimeout(t4);
     };
-  }, [restoreDrawings, getStorageKey, saveDrawingsForKey, targetSymbol, targetTimeframe, chartRef]);
+  }, [restoreDrawings, getStorageKey, saveDrawingsForKey, targetSymbol, chartRef]);
+
+  // Au changement de timeframe sur le même symbole, vérifier discrètement que les tracés restent affichés sans tout effacer
+  useEffect(() => {
+    const t = setTimeout(() => restoreDrawings(), 80);
+    return () => clearTimeout(t);
+  }, [targetTimeframe, restoreDrawings]);
 
   // Sauvegarde préventive à la fermeture ou déconnexion
   useEffect(() => {
@@ -3640,7 +3664,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           try { chart.setScrollEnabled?.(true); } catch (_) {}
           return true;
         }
-        deleteOverlay(overlay);
+        setSelectedOverlay(overlay);
         return true;
       },
     };
@@ -3977,7 +4001,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     const handleStart = (clientX, clientY, targetEl, isTouch, rawEvent) => {
       const chart = chartRef?.current;
       if (!chart) return;
-      if (targetEl && (targetEl.closest?.('button') || targetEl.closest?.('[data-chart-toolbar]') || targetEl.closest?.('[data-text-editor-box]'))) {
+      if (targetEl && (targetEl.closest?.('button') || targetEl.closest?.('[data-chart-toolbar]') || targetEl.closest?.('[data-chart-sidebar]') || targetEl.closest?.('[data-chart-dropdown]') || targetEl.closest?.('[data-text-editor-box]'))) {
         return;
       }
       const rect = container.getBoundingClientRect();
@@ -4386,12 +4410,26 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     };
 
     // Listeners tactiles en phase capture pour intercepter les poignées avant que KLineCharts ne déplace tout l'outil
+    // Anti-rebond : ignorer les événements souris synthétiques générés par Android/iOS juste après un geste tactile
+    let lastTouchTs = 0;
+
     const onTouchStart = (e) => {
+      lastTouchTs = Date.now();
       if (e.touches.length === 1) {
         handleStart(e.touches[0].clientX, e.touches[0].clientY, e.target, true, e);
+      } else if (e.touches.length > 1) {
+        // Geste multi-doigts (zoom/pan) : annuler un éventuel drag d'outil en cours pour éviter les déplacements involontaires
+        if (touchDragInfoRef.current && touchDragInfoRef.current.mode === 'edit_handle') {
+          touchDragInfoRef.current = null;
+          try {
+            chartRef?.current?.setScrollEnabled?.(true);
+            chartRef?.current?.setZoomEnabled?.(true);
+          } catch (_) {}
+        }
       }
     };
     const onTouchMove = (e) => {
+      lastTouchTs = Date.now();
       if (e.touches.length === 1 && touchDragInfoRef.current) {
         handleMove(e.touches[0].clientX, e.touches[0].clientY, () => {
           e.preventDefault();
@@ -4400,21 +4438,25 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       }
     };
     const onTouchEnd = (e) => {
+      lastTouchTs = Date.now();
       handleEnd(e);
     };
 
     const onMouseDown = (e) => {
+      if (Date.now() - lastTouchTs < 750) return;
       if (e.button === 0) {
         handleStart(e.clientX, e.clientY, e.target, false, e);
       }
     };
     const onMouseMove = (e) => {
+      if (Date.now() - lastTouchTs < 750) return;
       handleMove(e.clientX, e.clientY, () => {
         e.preventDefault();
         e.stopPropagation();
       });
     };
     const onMouseUp = (e) => {
+      if (Date.now() - lastTouchTs < 750) return;
       handleEnd(e);
     };
 
@@ -4475,7 +4517,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
               setEditTick((t) => t + 1);
               return true;
             },
-            onRightClick: ({ overlay }) => { deleteOverlay(overlay); return true; },
+            onRightClick: ({ overlay }) => { setSelectedOverlay(overlay); return true; },
           });
           if (id) activeOverlayIdsRef.current.add(id);
         });
@@ -6151,13 +6193,11 @@ export function DrawToolsMenu({ chartRef, overlayManager }) {
           return true;
         },
         onDoubleClick: ({ overlay }) => {
-          chart.removeOverlay(overlay.id);
-          overlayManager?.setSelectedOverlay?.(null);
+          overlayManager?.setSelectedOverlay?.(overlay);
           return true;
         },
         onRightClick: ({ overlay }) => {
-          chart.removeOverlay(overlay.id);
-          overlayManager?.setSelectedOverlay?.(null);
+          overlayManager?.setSelectedOverlay?.(overlay);
           return true;
         },
       });

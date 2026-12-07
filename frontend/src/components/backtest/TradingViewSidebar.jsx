@@ -644,11 +644,10 @@ export default function TradingViewSidebar({
   return (
     <div
       ref={sidebarRef}
-      data-chart-toolbar
+      data-chart-sidebar
       onMouseDown={(e) => e.stopPropagation()}
-      onTouchStart={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`relative z-30 flex flex-col items-center w-11 sm:w-12 bg-card/95 border-r border-border/70 py-2 gap-1 select-none shrink-0 ${className}`}
+      className={`relative z-40 flex flex-col flex-nowrap items-center w-11 sm:w-12 h-full max-h-full overflow-y-auto overflow-x-hidden no-scrollbar touch-pan-y bg-card/95 border-r border-border/70 py-2 gap-1 select-none shrink-0 ${className}`}
     >
       {/* 1. Cross / Cursor */}
       <SidebarBtn
@@ -816,7 +815,8 @@ export default function TradingViewSidebar({
       {SIDEBAR_GROUPS.map((grp) => openMenu === grp.id && (
         <div
           key={grp.id}
-          className="absolute left-12 sm:left-13 top-1 z-[110] w-60 max-h-[76vh] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
+          data-chart-dropdown
+          className="fixed left-[46px] sm:left-[50px] top-[50px] z-[120] w-60 max-h-[calc(100dvh-64px)] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
           onClick={(e) => e.stopPropagation()}
         >
           {grp.sections.map((sec, sIdx) => (
@@ -860,7 +860,8 @@ export default function TradingViewSidebar({
       {/* Popover 8 : Icons, Emojis & Stickers */}
       {openMenu === 'icons' && (
         <div
-          className="absolute left-12 sm:left-13 top-4 z-[110] w-72 rounded-xl border bg-popover text-popover-foreground shadow-2xl overflow-hidden flex flex-col max-h-[75vh] animate-in fade-in slide-in-from-left-2 duration-100"
+          data-chart-dropdown
+          className="fixed left-[46px] sm:left-[50px] top-[50px] z-[120] w-72 rounded-xl border bg-popover text-popover-foreground shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-64px)] animate-in fade-in slide-in-from-left-2 duration-100"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="p-2.5 overflow-y-auto flex-1 space-y-2.5 text-xs">
@@ -951,7 +952,8 @@ export default function TradingViewSidebar({
       {/* Popover 12 : Magnet */}
       {openMenu === 'magnet' && (
         <div
-          className="absolute left-12 sm:left-13 bottom-28 z-[110] w-56 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
+          data-chart-dropdown
+          className="fixed left-[46px] sm:left-[50px] bottom-16 z-[120] w-56 max-h-[calc(100dvh-64px)] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -995,7 +997,8 @@ export default function TradingViewSidebar({
       {/* Popover 14 : Lock Drawings & Indicators */}
       {openMenu === 'lock' && (
         <div
-          className="absolute left-12 sm:left-13 bottom-16 z-[110] w-52 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
+          data-chart-dropdown
+          className="fixed left-[46px] sm:left-[50px] bottom-12 z-[120] w-52 max-h-[calc(100dvh-64px)] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -1041,7 +1044,8 @@ export default function TradingViewSidebar({
       {/* Popover 15 : Hide Drawings / Indicators / Positions */}
       {openMenu === 'hide' && (
         <div
-          className="absolute left-12 sm:left-13 bottom-10 z-[110] w-56 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
+          data-chart-dropdown
+          className="fixed left-[46px] sm:left-[50px] bottom-8 z-[120] w-56 max-h-[calc(100dvh-64px)] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -1103,7 +1107,8 @@ export default function TradingViewSidebar({
       {/* Popover 16 : Remove */}
       {openMenu === 'remove' && (
         <div
-          className="absolute left-12 sm:left-13 bottom-2 z-[110] w-64 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
+          data-chart-dropdown
+          className="fixed left-[46px] sm:left-[50px] bottom-4 z-[120] w-64 max-h-[calc(100dvh-64px)] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in slide-in-from-left-2 duration-100"
           onClick={(e) => e.stopPropagation()}
         >
           <button

@@ -75,6 +75,8 @@ export default function ReplayChart({
   const pendingCutToStartRef = useRef(false);
   const activeReplayTimeRef = useRef(null);
   const lastSymbolRef = useRef(symbol);
+  const klineDataRef = useRef([]);
+  const hasLoadedOnceRef = useRef(false);
 
   const [mode, setMode] = useState('full');       // 'full' | 'replay'
   const [playing, setPlaying] = useState(false);
@@ -165,6 +167,8 @@ export default function ReplayChart({
     })),
     [candles]
   );
+  klineDataRef.current = klineData;
+  if (klineData.length > 0) hasLoadedOnceRef.current = true;
   const priceDigits = useMemo(() => detectPriceDigits(candles), [candles]);
 
   // Synchronisation du dernier prix et des bougies visibles pour les tracés et positions Long/Short
@@ -675,15 +679,68 @@ export default function ReplayChart({
     );
   }, [drawPeriodBounds, klineData, syncTradingOverlays]);
 
-  // Initialisation du graphique KLineCharts
+  const drawPeriodBoundsRef = useRef(drawPeriodBounds);
+  drawPeriodBoundsRef.current = drawPeriodBounds;
+  const syncTradingOverlaysRef = useRef(syncTradingOverlays);
+  syncTradingOverlaysRef.current = syncTradingOverlays;
+  const executeCutAtCandleRef = useRef(executeCutAtCandle);
+  executeCutAtCandleRef.current = executeCutAtCandle;
+
+  // Initialisation UNIQUE du graphique KLineCharts (ne détruit jamais le canvas lors d'un changement de timeframe)
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || !klineData.length) return;
+    if (!el) return;
     ensureCustomOverlaysAndIndicators();
     const chart = init(el);
     chartRef.current = chart;
     chart.setStyles(buildKLineStyles(chartColors));
     const unbindMT4 = configureMT4Chart(chart);
+
+    // Écouteur pour la prévisualisation de la ligne de coupe verticale mobile
+    const crosshairUnsub = chart.subscribeAction('onCrosshairChange', (data) => {
+      if (!isCuttingRef.current) return;
+      if (data?.kLineData?.timestamp) {
+        hoveredCandleRef.current = data.kLineData;
+        chart.removeOverlay({ groupId: 'cut_preview' });
+        chart.createOverlay({
+          name: 'verticalStraightLine',
+          groupId: 'cut_preview',
+          lock: true,
+          points: [{ timestamp: data.kLineData.timestamp }],
+          styles: { line: { color: '#f59e0b', size: 1.5, style: 'dashed', dashedValue: [5, 4] } },
+        });
+      }
+    });
+
+    // Écouteur pour le clic sur une bougie pour exécuter la coupe
+    const candleClickUnsub = chart.subscribeAction('onCandleBarClick', (data) => {
+      if (isCuttingRef.current) {
+        const list = klineDataRef.current || [];
+        const clicked = data?.data || (data?.dataIndex != null ? list[data.dataIndex] : hoveredCandleRef.current);
+        if (clicked) {
+          executeCutAtCandleRef.current?.(clicked);
+        }
+      }
+    });
+
+    return () => {
+      try { saveDrawingsRef.current?.(); } catch (_) {}
+      unbindMT4?.();
+      try {
+        crosshairUnsub?.();
+        candleClickUnsub?.();
+      } catch (_) {}
+      clearInterval(timerRef.current);
+      dispose(el);
+      chartRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Mise à jour fluide en place des bougies (changement de timeframe ou de symbole sans recharger le graphique)
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !klineData.length) return;
     chart.setPriceVolumePrecision?.(priceDigits, 0);
 
     const sameSymbol = lastSymbolRef.current === symbol;
@@ -706,11 +763,10 @@ export default function ReplayChart({
       if (resumeIdx < 0) resumeIdx = 0;
 
       chart.applyNewData(klineData.slice(0, resumeIdx + 1));
-      chart.setBarSpace?.(9);
+      if (!sameSymbol) chart.setBarSpace?.(9);
       chart.scrollToRealTime?.();
-      drawPeriodBounds();
+      drawPeriodBoundsRef.current?.();
       setTimeout(() => restoreDrawingsRef.current?.(), 40);
-      setTimeout(() => restoreDrawingsRef.current?.(), 220);
 
       indexRef.current = resumeIdx;
       setIndex(resumeIdx);
@@ -720,12 +776,15 @@ export default function ReplayChart({
       cutIndexRef.current = resumeIdx;
       setIsCutting(false);
       isCuttingRef.current = false;
-      syncTradingOverlays();
+      syncTradingOverlaysRef.current?.();
     } else {
       chart.applyNewData(klineData);
-      drawPeriodBounds();
+      if (!sameSymbol) {
+        chart.setBarSpace?.(9);
+        chart.scrollToRealTime?.();
+      }
+      drawPeriodBoundsRef.current?.();
       setTimeout(() => restoreDrawingsRef.current?.(), 40);
-      setTimeout(() => restoreDrawingsRef.current?.(), 220);
 
       indexRef.current = klineData.length - 1;
       setIndex(klineData.length - 1);
@@ -736,49 +795,8 @@ export default function ReplayChart({
       setIsCutting(false);
       isCuttingRef.current = false;
     }
-
-    setActiveIndicators({});
-    indicatorPanesRef.current = {};
-
-    // Écouteur pour la prévisualisation de la ligne de coupe verticale mobile
-    const crosshairUnsub = chart.subscribeAction('onCrosshairChange', (data) => {
-      if (!isCuttingRef.current) return;
-      if (data?.kLineData?.timestamp) {
-        hoveredCandleRef.current = data.kLineData;
-        chart.removeOverlay({ groupId: 'cut_preview' });
-        chart.createOverlay({
-          name: 'verticalStraightLine',
-          groupId: 'cut_preview',
-          lock: true,
-          points: [{ timestamp: data.kLineData.timestamp }],
-          styles: { line: { color: '#f59e0b', size: 1.5, style: 'dashed', dashedValue: [5, 4] } },
-        });
-      }
-    });
-
-    // Écouteur pour le clic sur une bougie pour exécuter la coupe
-    const candleClickUnsub = chart.subscribeAction('onCandleBarClick', (data) => {
-      if (isCuttingRef.current) {
-        const clicked = data?.data || (data?.dataIndex != null ? klineData[data.dataIndex] : hoveredCandleRef.current);
-        if (clicked) {
-          executeCutAtCandle(clicked);
-        }
-      }
-    });
-
-    return () => {
-      try { saveDrawingsRef.current?.(); } catch (_) {}
-      unbindMT4?.();
-      try {
-        crosshairUnsub?.();
-        candleClickUnsub?.();
-      } catch (_) {}
-      clearInterval(timerRef.current);
-      dispose(el);
-      chartRef.current = null;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [klineData]);
+  }, [klineData, priceDigits, symbol]);
 
   // Clic direct sur le conteneur pour assurer la coupe même si le clic n'atteint pas le corps de la bougie (tactile & souris)
   const handleContainerClick = (e) => {
@@ -1952,10 +1970,16 @@ export default function ReplayChart({
           />
           <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />
           <ChartWatermark />
-          {loading && (
+          {loading && !hasLoadedOnceRef.current && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/70 backdrop-blur-[2px] z-30 gap-2">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
               <p className="text-xs text-muted-foreground font-medium">Chargement des données du marché...</p>
+            </div>
+          )}
+          {loading && hasLoadedOnceRef.current && (
+            <div className="absolute top-12 right-3 z-30 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/90 backdrop-blur px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm pointer-events-none">
+              <Loader2 className="h-3 w-3 animate-spin text-primary" />
+              <span>{timeframe}…</span>
             </div>
           )}
           {error && !loading && (

@@ -72,12 +72,30 @@ const FALLBACK_INSTRUMENTS = [
   { symbol: 'GBPUSD', name: 'GBP / USD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.5 },
   { symbol: 'USDJPY', name: 'USD / JPY', category: 'FOREX', digits: 3, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.01, spread_pips: 1.3 },
   { symbol: 'USDCHF', name: 'USD / CHF', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.6 },
-  { symbol: 'AUDUSD', name: 'AUD / USD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.4 },
   { symbol: 'USDCAD', name: 'USD / CAD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.6 },
+  { symbol: 'AUDUSD', name: 'AUD / USD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.4 },
   { symbol: 'NZDUSD', name: 'NZD / USD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.8 },
   { symbol: 'EURGBP', name: 'EUR / GBP', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.5 },
   { symbol: 'EURJPY', name: 'EUR / JPY', category: 'FOREX', digits: 3, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.01, spread_pips: 1.8 },
+  { symbol: 'EURCHF', name: 'EUR / CHF', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.8 },
+  { symbol: 'EURCAD', name: 'EUR / CAD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.0 },
+  { symbol: 'EURAUD', name: 'EUR / AUD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.0 },
+  { symbol: 'EURNZD', name: 'EUR / NZD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.4 },
   { symbol: 'GBPJPY', name: 'GBP / JPY', category: 'FOREX', digits: 3, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.01, spread_pips: 2.2 },
+  { symbol: 'GBPCHF', name: 'GBP / CHF', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.2 },
+  { symbol: 'GBPCAD', name: 'GBP / CAD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.4 },
+  { symbol: 'GBPAUD', name: 'GBP / AUD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.5 },
+  { symbol: 'GBPNZD', name: 'GBP / NZD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.8 },
+  { symbol: 'AUDJPY', name: 'AUD / JPY', category: 'FOREX', digits: 3, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.01, spread_pips: 1.8 },
+  { symbol: 'AUDCHF', name: 'AUD / CHF', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.8 },
+  { symbol: 'AUDCAD', name: 'AUD / CAD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.9 },
+  { symbol: 'AUDNZD', name: 'AUD / NZD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.0 },
+  { symbol: 'CADJPY', name: 'CAD / JPY', category: 'FOREX', digits: 3, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.01, spread_pips: 1.9 },
+  { symbol: 'CADCHF', name: 'CAD / CHF', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 1.8 },
+  { symbol: 'CHFJPY', name: 'CHF / JPY', category: 'FOREX', digits: 3, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.01, spread_pips: 2.0 },
+  { symbol: 'NZDJPY', name: 'NZD / JPY', category: 'FOREX', digits: 3, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.01, spread_pips: 2.0 },
+  { symbol: 'NZDCHF', name: 'NZD / CHF', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.0 },
+  { symbol: 'NZDCAD', name: 'NZD / CAD', category: 'FOREX', digits: 5, min_volume: 0.01, max_volume: 100, volume_step: 0.01, pip_size: 0.0001, spread_pips: 2.1 },
   { symbol: 'XAUUSD', name: 'Or / USD (Gold)', category: 'METALS', digits: 2, min_volume: 0.01, max_volume: 50, volume_step: 0.01, pip_size: 0.1, spread_pips: 2.5 },
   { symbol: 'XAGUSD', name: 'Argent / USD (Silver)', category: 'METALS', digits: 3, min_volume: 0.01, max_volume: 50, volume_step: 0.01, pip_size: 0.01, spread_pips: 2.0 },
   { symbol: 'BTCUSDT', name: 'Bitcoin / USDT', category: 'CRYPTO', digits: 2, min_volume: 0.01, max_volume: 10, volume_step: 0.01, pip_size: 1, spread_pips: 15 },
@@ -88,6 +106,13 @@ const FALLBACK_INSTRUMENTS = [
   { symbol: 'NAS100', name: 'US Tech 100 (Nasdaq)', category: 'INDICES', digits: 1, min_volume: 0.1, max_volume: 50, volume_step: 0.1, pip_size: 1, spread_pips: 2.0 },
   { symbol: 'SPX500', name: 'US 500 (S&P 500)', category: 'INDICES', digits: 1, min_volume: 0.1, max_volume: 50, volume_step: 0.1, pip_size: 1, spread_pips: 1.0 },
 ];
+
+const FOREX_PAIR_REGEX = /^(FRX)?(EUR|GBP|USD|JPY|CHF|CAD|AUD|NZD){2}$/i;
+function normalizeInstrumentCategory(rawCat, sym) {
+  const s = String(sym || '').replace(/[\/\s_-]/g, '').toUpperCase();
+  if (FOREX_PAIR_REGEX.test(s)) return 'FOREX';
+  return rawCat;
+}
 
 // GET /api/demo/instruments — liste des instruments activés (+ dernière cotation connue).
 exports.getInstruments = async (req, res) => {
@@ -104,7 +129,7 @@ exports.getInstruments = async (req, res) => {
     const out = instruments.map((i) => {
       const q = liveFeed.getQuote(i.symbol);
       return {
-        symbol: i.symbol, name: i.name, category: i.category, digits: i.digits,
+        symbol: i.symbol, name: i.name, category: normalizeInstrumentCategory(i.category, i.symbol), digits: i.digits,
         min_volume: i.min_volume, max_volume: i.max_volume, volume_step: i.volume_step,
         pip_size: i.pip_size, spread_pips: i.spread_pips,
         bid: q ? round(q.bid, i.digits) : null,

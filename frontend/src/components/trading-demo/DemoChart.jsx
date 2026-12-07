@@ -26,7 +26,7 @@ import {
   TradingViewBottomBar,
   TradingViewRightBar,
 } from '../backtest/TradingViewChartOverlays';
-import { demoApi, DEMO_TIMEFRAMES, generateClientFallbackCandles } from '../../lib/demoApi';
+import { demoApi, DEMO_TIMEFRAMES } from '../../lib/demoApi';
 import { useLanguageStore } from '../../store/languageStore';
 import { useRealtimeQuote } from '../../hooks/useMarketSocket';
 
@@ -44,6 +44,8 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
   const timeframeRef = useRef(timeframe);
   const loadingMoreRef = useRef(false);
   const hasMoreHistoryRef = useRef(true);
+  const lastLoadedSymbolRef = useRef(null);
+  const hasLoadedOnceRef = useRef(false);
 
   useEffect(() => {
     symbolRef.current = symbol;
@@ -303,40 +305,50 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     } catch (_) {}
   }, []);
 
+  const normSym = (s) => String(s || '').replace(/^frx/i, '').replace(/^cry/i, '').replace(/[\/\s_-]/g, '').toUpperCase();
+
   useEffect(() => {
     if (!symbol || !timeframe) return;
     let cancelled = false;
-    digitsSetRef.current = false;
+    const sameSymbol = normSym(lastLoadedSymbolRef.current) === normSym(symbol);
+    lastLoadedSymbolRef.current = symbol;
 
-    // 0 ms: Affichage instantané immédiat (depuis le cache ou génération haute fidélité)
-    // pour que l'étudiant voie son graphique complet en plein écran sans aucune attente
+    if (!sameSymbol) {
+      // Réinitialisation stricte lors d'un changement de paire pour éviter toute fuite de prix de la paire précédente
+      lastRef.current = null;
+      digitsSetRef.current = false;
+      hasLoadedOnceRef.current = false;
+    }
+
+    // Cache réel sessionStorage uniquement (jamais de bougies fictives superposées aux ticks live)
     const cacheKey = `lfx_candles_${symbol}_${timeframe}`;
     let preloaded = null;
     try {
       const cached = sessionStorage.getItem(cacheKey);
-      if (cached) preloaded = JSON.parse(cached);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.open > 0) {
+          preloaded = parsed;
+        }
+      }
     } catch (_) {}
-    if (!preloaded || !preloaded.length) {
-      const tfMs = getTimeframeMs(timeframe);
-      const fb = generateClientFallbackCandles(symbol, timeframe, 1000);
-      preloaded = fb.map((c) => ({
-        timestamp: Math.floor((c.time * 1000) / tfMs) * tfMs,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-        volume: c.volume || 100,
-      }));
-    }
+
     if (preloaded && preloaded.length && chartRef.current) {
+      const d = detectPriceDigits(preloaded);
+      chartRef.current.setPriceVolumePrecision?.(d, 0);
+      setDigits(d);
+      digitsSetRef.current = true;
+      hasLoadedOnceRef.current = true;
+      lastRef.current = preloaded[preloaded.length - 1] || null;
       setChartCandlesData(symbol, preloaded);
       chartRef.current.applyNewData(preloaded);
-      chartRef.current.setBarSpace?.(9);
-      chartRef.current.scrollToRealTime?.();
+      if (!sameSymbol) {
+        chartRef.current.setBarSpace?.(9);
+        chartRef.current.scrollToRealTime?.();
+      }
       restoreDrawingsRef.current?.();
       requestAnimationFrame(() => {
         chartRef.current?.resize();
-        chartRef.current?.scrollToRealTime?.();
         restoreDrawingsRef.current?.();
       });
       setLoading(false);
@@ -344,9 +356,9 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
 
     const load = async (isBackground = false, retryCount = 0) => {
       try {
-        if (!isBackground && retryCount === 0) setLoading(true);
+        if (!isBackground && retryCount === 0 && !preloaded) setLoading(true);
         const data = await demoApi.candles(symbol, timeframe, 1500);
-        if (cancelled || !chartRef.current) return;
+        if (cancelled || !chartRef.current || normSym(symbolRef.current) !== normSym(symbol)) return;
         const raw = data.candles || [];
         const tfMs = getTimeframeMs(timeframe);
         const byBucket = new Map();
@@ -382,17 +394,19 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
         const kline = Array.from(byBucket.values()).sort((a, b) => a.timestamp - b.timestamp);
 
         if (kline.length) {
-          if (!digitsSetRef.current) {
-            const d = detectPriceDigits(kline);
-            chartRef.current.setPriceVolumePrecision?.(d, 0);
-            setDigits(d);
-            digitsSetRef.current = true;
-          }
+          const d = detectPriceDigits(kline);
+          chartRef.current.setPriceVolumePrecision?.(d, 0);
+          setDigits(d);
+          digitsSetRef.current = true;
+          hasLoadedOnceRef.current = true;
+
           if (!isBackground) {
             setChartCandlesData(symbol, kline);
             chartRef.current.applyNewData(kline);
-            chartRef.current.setBarSpace?.(9);
-            chartRef.current.scrollToRealTime?.();
+            if (!sameSymbol || !preloaded) {
+              chartRef.current.setBarSpace?.(9);
+              chartRef.current.scrollToRealTime?.();
+            }
             lastRef.current = kline[kline.length - 1] || null;
             try { sessionStorage.setItem(cacheKey, JSON.stringify(kline)); } catch (_) {}
             restoreDrawingsRef.current?.();
@@ -406,6 +420,9 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             if (latest && chartRef.current) {
               const currentLast = lastRef.current;
               if (!currentLast) {
+                lastRef.current = latest;
+                chartRef.current.updateData(latest);
+              } else if (latest.close > 0 && currentLast.close > 0 && Math.abs(latest.close - currentLast.close) / latest.close > 0.05) {
                 lastRef.current = latest;
                 chartRef.current.updateData(latest);
               } else if (latest.timestamp === currentLast.timestamp) {
@@ -458,20 +475,20 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
   const processLivePriceTick = useCallback((q) => {
     const chart = chartRef.current;
     if (!chart || !q || !(q.mid > 0)) return;
-    if (q.symbol && q.symbol !== symbol) return;
+    if (!q.symbol || normSym(q.symbol) !== normSym(symbolRef.current)) return;
 
     const mid = Number(q.mid);
     if (!Number.isFinite(mid) || mid <= 0) return;
 
     const last = lastRef.current;
-    if (!last) return;
+    if (!last || !last.close) return;
 
-    const tfMs = getTimeframeMs(timeframe);
+    const tfMs = getTimeframeMs(timeframeRef.current);
     const tickTime = Number(q.ts) || Date.now();
     const currentBucket = Math.floor(tickTime / tfMs) * tfMs;
 
-    // Protection anti-saut anormal (> 15% de variation instantanée)
-    if (last.close > 0 && Math.abs(mid - last.close) / last.close > 0.15) return;
+    // Protection anti-saut anormal (> 8% de variation instantanée) pour bloquer tout mouvement aberrant à l'ouverture
+    if (last.close > 0 && Math.abs(mid - last.close) / last.close > 0.08) return;
 
     if (currentBucket > last.timestamp) {
       // Clôture naturelle et ouverture d'une nouvelle bougie en temps réel
@@ -856,9 +873,15 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           />
           <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />
           <ChartWatermark />
-          {loading && (
+          {loading && !hasLoadedOnceRef.current && (
             <div className="absolute inset-0 flex items-center justify-center bg-background/60 z-30">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          )}
+          {loading && hasLoadedOnceRef.current && (
+            <div className="absolute top-12 right-3 z-30 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/90 backdrop-blur px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm pointer-events-none">
+              <Loader2 className="h-3 w-3 animate-spin text-primary" />
+              <span>{timeframe}…</span>
             </div>
           )}
           {error && !loading && (

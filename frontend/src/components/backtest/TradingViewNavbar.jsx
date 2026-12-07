@@ -526,27 +526,47 @@ export default function TradingViewNavbar({
 
   const normalizeCategory = (cat, sym = '') => {
     const c = String(cat || '').toUpperCase().trim();
-    const s = String(sym || '').toUpperCase();
-    if (c.includes('METAL') || s.includes('XAU') || s.includes('XAG') || s.includes('XPT') || s.includes('XPD')) return 'METAL';
-    if (c.includes('INDICE') || c.includes('INDEX') || c.includes('OTC_') || /^(US500|US100|US30|UK100|DE40|FR40|JP225)$/.test(s)) return 'INDEX';
+    const s = String(sym || '').toUpperCase().replace(/[\/\s_-]/g, '');
+    const base = s.replace(/^FRX/, '');
+    if (/^(EUR|GBP|USD|JPY|CHF|CAD|AUD|NZD){2}$/.test(base)) return 'FOREX';
+    if (s.includes('XAU') || s.includes('XAG') || s.includes('XPT') || s.includes('XPD') || c.includes('METAL')) return 'METAL';
+    if (c.includes('INDICE') || c.includes('INDEX') || c.includes('OTC_') || /^(US500|US100|US30|UK100|DE40|FR40|JP225|SPX500|NAS100)$/.test(s)) return 'INDEX';
     if (c.includes('CRYPTO') || s.startsWith('CRY')) return 'CRYPTO';
     if (c.includes('SYNTH') || /^(R_|1HZ|BOOM|CRASH|STPRNG|JD|WLDAUD|WLDEUR|WLDGBP|WLDUSD)/.test(s)) return 'SYNTHETIC';
     return c || 'FOREX';
   };
 
   const FULL_MARKET_CATALOG = [
-    // Forex
+    // Forex Majors (7)
     { symbol: 'frxEURUSD', name: 'EUR / USD', category: 'FOREX' },
     { symbol: 'frxGBPUSD', name: 'GBP / USD', category: 'FOREX' },
     { symbol: 'frxUSDJPY', name: 'USD / JPY', category: 'FOREX' },
     { symbol: 'frxUSDCHF', name: 'USD / CHF', category: 'FOREX' },
-    { symbol: 'frxAUDUSD', name: 'AUD / USD', category: 'FOREX' },
     { symbol: 'frxUSDCAD', name: 'USD / CAD', category: 'FOREX' },
+    { symbol: 'frxAUDUSD', name: 'AUD / USD', category: 'FOREX' },
     { symbol: 'frxNZDUSD', name: 'NZD / USD', category: 'FOREX' },
+    // Forex Minors / Crosses (21 - All TradingView Major & Minor Pairs)
     { symbol: 'frxEURGBP', name: 'EUR / GBP', category: 'FOREX' },
     { symbol: 'frxEURJPY', name: 'EUR / JPY', category: 'FOREX' },
+    { symbol: 'frxEURCHF', name: 'EUR / CHF', category: 'FOREX' },
+    { symbol: 'frxEURCAD', name: 'EUR / CAD', category: 'FOREX' },
+    { symbol: 'frxEURAUD', name: 'EUR / AUD', category: 'FOREX' },
+    { symbol: 'frxEURNZD', name: 'EUR / NZD', category: 'FOREX' },
     { symbol: 'frxGBPJPY', name: 'GBP / JPY', category: 'FOREX' },
+    { symbol: 'frxGBPCHF', name: 'GBP / CHF', category: 'FOREX' },
+    { symbol: 'frxGBPCAD', name: 'GBP / CAD', category: 'FOREX' },
+    { symbol: 'frxGBPAUD', name: 'GBP / AUD', category: 'FOREX' },
+    { symbol: 'frxGBPNZD', name: 'GBP / NZD', category: 'FOREX' },
+    { symbol: 'frxAUDJPY', name: 'AUD / JPY', category: 'FOREX' },
+    { symbol: 'frxAUDCHF', name: 'AUD / CHF', category: 'FOREX' },
+    { symbol: 'frxAUDCAD', name: 'AUD / CAD', category: 'FOREX' },
+    { symbol: 'frxAUDNZD', name: 'AUD / NZD', category: 'FOREX' },
+    { symbol: 'frxCADJPY', name: 'CAD / JPY', category: 'FOREX' },
     { symbol: 'frxCADCHF', name: 'CAD / CHF', category: 'FOREX' },
+    { symbol: 'frxCHFJPY', name: 'CHF / JPY', category: 'FOREX' },
+    { symbol: 'frxNZDJPY', name: 'NZD / JPY', category: 'FOREX' },
+    { symbol: 'frxNZDCHF', name: 'NZD / CHF', category: 'FOREX' },
+    { symbol: 'frxNZDCAD', name: 'NZD / CAD', category: 'FOREX' },
     // Metals
     { symbol: 'frxXAUUSD', name: 'XAU / USD (Gold)', category: 'METAL' },
     { symbol: 'frxXAGUSD', name: 'XAG / USD (Silver)', category: 'METAL' },
@@ -591,7 +611,7 @@ export default function TradingViewNavbar({
     const map = new Map();
     const addItem = (s) => {
       if (!s?.symbol) return;
-      const key = String(s.symbol).toUpperCase();
+      const key = String(s.symbol).replace(/^frx/i, '').replace(/[\/\s_-]/g, '').toUpperCase();
       if (map.has(key)) return;
       map.set(key, {
         symbol: s.symbol,
