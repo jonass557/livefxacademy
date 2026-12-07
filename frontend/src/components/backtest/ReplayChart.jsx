@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { init, dispose } from 'klinecharts';
 import { Button } from '../ui/button';
 import { toast } from 'sonner';
+import api from '../../lib/api';
 import './chart-landscape.css';
 import {
   CHART_STYLES, ensureCustomOverlaysAndIndicators, detectPriceDigits,
@@ -78,6 +79,25 @@ export default function ReplayChart({
   const klineDataRef = useRef([]);
   const hasLoadedOnceRef = useRef(false);
   const chartUnbindRef = useRef(null);
+  const symbolRef = useRef(symbol);
+  const timeframeRef = useRef(timeframe);
+  const loadingMoreRef = useRef(false);
+  const hasMoreHistoryRef = useRef(true);
+  const skipNextApplyRef = useRef(false);
+
+  useEffect(() => {
+    symbolRef.current = symbol;
+    timeframeRef.current = timeframe;
+    hasMoreHistoryRef.current = true;
+    loadingMoreRef.current = false;
+  }, [symbol, timeframe]);
+
+  const [prependedCandles, setPrependedCandles] = useState([]);
+  useEffect(() => {
+    setPrependedCandles([]);
+    hasMoreHistoryRef.current = true;
+    loadingMoreRef.current = false;
+  }, [candles]);
 
   const [mode, setMode] = useState('full');       // 'full' | 'replay'
   const [playing, setPlaying] = useState(false);
@@ -157,8 +177,21 @@ export default function ReplayChart({
   const saveDrawingsRef = useRef(overlayManager.saveDrawings);
   saveDrawingsRef.current = overlayManager.saveDrawings;
 
+  const mergedCandles = useMemo(() => {
+    const base = Array.isArray(candles) ? candles : [];
+    if (!prependedCandles.length) return base;
+    const seen = new Set();
+    const out = [];
+    for (const c of [...prependedCandles, ...base]) {
+      if (!c || c.time == null || seen.has(c.time)) continue;
+      seen.add(c.time);
+      out.push(c);
+    }
+    return out.sort((a, b) => a.time - b.time);
+  }, [prependedCandles, candles]);
+
   const klineData = useMemo(
-    () => (candles || []).map((c) => ({
+    () => mergedCandles.map((c) => ({
       timestamp: c.time * 1000,
       open: c.open,
       high: c.high,
@@ -166,11 +199,11 @@ export default function ReplayChart({
       close: c.close,
       time: c.time,
     })),
-    [candles]
+    [mergedCandles]
   );
   klineDataRef.current = klineData;
   if (klineData.length > 0) hasLoadedOnceRef.current = true;
-  const priceDigits = useMemo(() => detectPriceDigits(candles), [candles]);
+  const priceDigits = useMemo(() => detectPriceDigits(mergedCandles), [mergedCandles]);
 
   // Synchronisation du dernier prix et des bougies visibles pour les tracés et positions Long/Short
   useEffect(() => {
@@ -193,21 +226,21 @@ export default function ReplayChart({
 
   // Bornes de période (date de début choisie -> fin ouverte jusqu'à aujourd'hui)
   const { startIdx, endIdx } = useMemo(() => {
-    let s = 0, e = (candles?.length || 1) - 1;
-    if (candles?.length && periodBounds) {
+    let s = 0, e = (mergedCandles.length || 1) - 1;
+    if (mergedCandles.length && periodBounds) {
       if (periodBounds.start != null) {
-        s = candles.findIndex((c) => c.time >= periodBounds.start);
+        s = mergedCandles.findIndex((c) => c.time >= periodBounds.start);
         if (s < 0) s = 0;
       }
       if (periodBounds.end != null) {
-        for (let i = candles.length - 1; i >= 0; i--) {
-          if (candles[i].time <= periodBounds.end) { e = i; break; }
+        for (let i = mergedCandles.length - 1; i >= 0; i--) {
+          if (mergedCandles[i].time <= periodBounds.end) { e = i; break; }
         }
-        if (e < s) e = candles.length - 1;
+        if (e < s) e = mergedCandles.length - 1;
       }
     }
     return { startIdx: s, endIdx: e };
-  }, [candles, periodBounds]);
+  }, [mergedCandles, periodBounds]);
 
   // Synchronisation des Overlays de Niveaux d'Ordre (Entrée Bleu, SL Rouge, TP Vert)
   const syncTradingOverlays = useCallback(() => {
@@ -298,10 +331,10 @@ export default function ReplayChart({
   // Délimitation verticale de la date de début choisie
   const drawPeriodBounds = useCallback(() => {
     const chart = chartRef.current;
-    if (!chart || !periodBounds || !candles?.length) return;
+    if (!chart || !periodBounds || !mergedCandles.length) return;
     try {
       chart.removeOverlay({ groupId: 'bounds' });
-      const first = candles[0].time, lastT = candles[candles.length - 1].time;
+      const first = mergedCandles[0].time, lastT = mergedCandles[mergedCandles.length - 1].time;
       if (periodBounds.start != null && periodBounds.start >= first && periodBounds.start <= lastT) {
         chart.createOverlay({
           name: 'verticalStraightLine', groupId: 'bounds', lock: true,
@@ -317,7 +350,7 @@ export default function ReplayChart({
         });
       }
     } catch (_) {}
-  }, [periodBounds, candles]);
+  }, [periodBounds, mergedCandles]);
 
   // Traitement à chaque nouvelle bougie : exécution ordres limites + SL/TP
   const processCandleTick = useCallback((candle) => {
@@ -654,7 +687,7 @@ export default function ReplayChart({
     if (targetIdx < 0) return;
 
     // Troncature du graphique
-    chart.applyNewData(klineData.slice(0, targetIdx + 1));
+    chart.applyNewData(klineData.slice(0, targetIdx + 1), true);
     cutIndexRef.current = targetIdx;
     setCutIndex(targetIdx);
     indexRef.current = targetIdx;
@@ -695,6 +728,65 @@ export default function ReplayChart({
     chartRef.current = chart;
     chart.setStyles(buildKLineStyles(chartColors));
     const unbindMT4 = configureMT4Chart(chart);
+
+    // Chargement rétroactif infini de tout l'historique antérieur lorsqu'on fait défiler le graphique vers la gauche
+    chart.loadMore?.(async (earliestTimestamp) => {
+      if (!earliestTimestamp || loadingMoreRef.current || !hasMoreHistoryRef.current) return;
+      const currentSym = symbolRef.current;
+      const currentTf = timeframeRef.current;
+      if (!currentSym || !currentTf) return;
+
+      loadingMoreRef.current = true;
+      try {
+        const endEpoch = Math.floor(earliestTimestamp / 1000) - 1;
+        const firstBar = klineDataRef.current?.[0];
+        const anchorPrice = firstBar?.open > 0 ? firstBar.open : undefined;
+        const res = await api.get('/backtests/candles', {
+          params: {
+            provider: 'deriv',
+            symbol: currentSym,
+            timeframe: currentTf,
+            end: endEpoch,
+            count: 1000,
+            ...(anchorPrice ? { anchorPrice } : {}),
+          },
+        });
+        const rawOlder = Array.isArray(res.data?.candles) ? res.data.candles : [];
+        const olderCandles = rawOlder
+          .filter((c) => c && c.time != null && c.time * 1000 < earliestTimestamp && c.open > 0 && c.close > 0)
+          .sort((a, b) => a.time - b.time);
+
+        if (!olderCandles.length) {
+          hasMoreHistoryRef.current = false;
+          chart.applyMoreData([], false);
+          return;
+        }
+
+        const olderKline = olderCandles.map((c) => ({
+          timestamp: c.time * 1000,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+          time: c.time,
+        }));
+
+        skipNextApplyRef.current = true;
+        chart.applyMoreData(olderKline, true);
+        indexRef.current += olderCandles.length;
+        setIndex((i) => i + olderCandles.length);
+        if (cutIndexRef.current != null) {
+          cutIndexRef.current += olderCandles.length;
+          setCutIndex((c) => (c != null ? c + olderCandles.length : null));
+        }
+        setPrependedCandles((prev) => [...olderCandles, ...prev]);
+      } catch (err) {
+        console.warn('[ReplayChart] Erreur chargement historique antérieur:', err?.message);
+        chart.applyMoreData([], false);
+      } finally {
+        loadingMoreRef.current = false;
+      }
+    });
 
     const crosshairUnsub = chart.subscribeAction('onCrosshairChange', (data) => {
       if (!isCuttingRef.current) return;
@@ -748,6 +840,11 @@ export default function ReplayChart({
   // Mise à jour fluide en place des bougies (changement de timeframe ou de symbole sans recharger le graphique)
   useEffect(() => {
     if (!klineData.length) return;
+    if (skipNextApplyRef.current) {
+      skipNextApplyRef.current = false;
+      drawPeriodBoundsRef.current?.();
+      return;
+    }
     const chart = chartRef.current || initChartInstance();
     if (!chart) return;
     chart.setPriceVolumePrecision?.(priceDigits, 0);
@@ -771,7 +868,7 @@ export default function ReplayChart({
       }
       if (resumeIdx < 0) resumeIdx = 0;
 
-      chart.applyNewData(klineData.slice(0, resumeIdx + 1));
+      chart.applyNewData(klineData.slice(0, resumeIdx + 1), true);
       if (!sameSymbol) chart.setBarSpace?.(9);
       chart.scrollToRealTime?.();
       drawPeriodBoundsRef.current?.();
@@ -788,7 +885,7 @@ export default function ReplayChart({
       isCuttingRef.current = false;
       syncTradingOverlaysRef.current?.();
     } else {
-      chart.applyNewData(klineData);
+      chart.applyNewData(klineData, true);
       if (!sameSymbol) {
         chart.setBarSpace?.(9);
         chart.scrollToRealTime?.();
@@ -884,7 +981,7 @@ export default function ReplayChart({
     chart.removeOverlay({ groupId: 'cut_preview' });
     chart.removeOverlay({ groupId: 'cut_marker' });
 
-    chart.applyNewData(klineData);
+    chart.applyNewData(klineData, true);
     chart.setBarSpace?.(9);
     chart.scrollToRealTime?.();
     drawPeriodBounds();
@@ -901,7 +998,7 @@ export default function ReplayChart({
     const chart = chartRef.current;
     if (!chart || !klineData.length) return;
     const from = startIdx > 0 ? startIdx : Math.min(20, klineData.length - 1);
-    chart.applyNewData(klineData.slice(0, from + 1));
+    chart.applyNewData(klineData.slice(0, from + 1), true);
     chart.setBarSpace?.(9);
     chart.scrollToRealTime?.();
     drawPeriodBounds();
@@ -986,7 +1083,7 @@ export default function ReplayChart({
         }
         indexRef.current = next;
         activeReplayTimeRef.current = klineData[next]?.time ?? activeReplayTimeRef.current;
-        chartRef.current?.applyNewData(klineData.slice(0, next + 1));
+        chartRef.current?.applyNewData(klineData.slice(0, next + 1), true);
         setIndex(next);
         drawPeriodBounds();
         syncTradingOverlays();
@@ -1020,7 +1117,7 @@ export default function ReplayChart({
     }
     indexRef.current = next;
     activeReplayTimeRef.current = klineData[next]?.time ?? activeReplayTimeRef.current;
-    chartRef.current?.applyNewData(klineData.slice(0, next + 1));
+    chartRef.current?.applyNewData(klineData.slice(0, next + 1), true);
     setIndex(next);
     drawPeriodBounds();
     syncTradingOverlays();
@@ -1044,7 +1141,7 @@ export default function ReplayChart({
       chart.removeOverlay({ groupId: 'cut_marker' });
     } catch (_) {}
 
-    chart.applyNewData(klineData);
+    chart.applyNewData(klineData, true);
     chart.setBarSpace?.(9);
     chart.scrollToRealTime?.();
     try { chart.setScrollEnabled?.(true); chart.setZoomEnabled?.(true); } catch (_) {}
@@ -1883,7 +1980,7 @@ export default function ReplayChart({
               const i = Number(e.target.value);
               const chart = chartRef.current;
               if (!chart) return;
-              chart.applyNewData(klineData.slice(0, i + 1));
+              chart.applyNewData(klineData.slice(0, i + 1), true);
               drawPeriodBounds();
               indexRef.current = i;
               activeReplayTimeRef.current = klineData[i]?.time ?? activeReplayTimeRef.current;

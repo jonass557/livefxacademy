@@ -12,7 +12,7 @@ const { TIMEFRAMES, MAX_CANDLES } = require('./provider')
 const APP_ID = process.env.DERIV_APP_ID || '1089' // 1089 = app_id public de test
 const PRIMARY_WS_URL = process.env.DERIV_WS_URL || 'wss://api.derivws.com/trading/v1/options/ws/public'
 const PER_REQUEST = 5000 // maximum de bougies par requête Deriv
-const SOCKET_TIMEOUT = 4000 // 4s timeout max pour réactivité immédiate
+const SOCKET_TIMEOUT = 7000 // 7s timeout max pour supporter la pagination multi-requêtes
 
 // Cache mémoire des bougies pour un chargement instantané (0 ms)
 const candleCache = new Map() // key -> { candles, expiresAt }
@@ -197,14 +197,17 @@ async function fetchFromDerivWS({ symbol, granularity, startEpoch, endEpoch, cou
   return connectSocket(PRIMARY_WS_URL, async (send) => {
     const byEpoch = new Map()
     let cursorEnd = endEpoch
+    const maxLoops = Math.min(15, Math.ceil(targetCount / 500) + 2)
 
-    for (let guard = 0; guard < Math.ceil(targetCount / PER_REQUEST) + 2; guard++) {
+    for (let guard = 0; guard < maxLoops; guard++) {
+      const reqCount = Math.min(targetCount - byEpoch.size, PER_REQUEST)
+      if (reqCount <= 0) break
       const msg = await send({
         ticks_history: symbol,
         style: 'candles',
         granularity,
         end: cursorEnd,
-        count: Math.min(targetCount - byEpoch.size, PER_REQUEST),
+        count: reqCount,
         adjust_start_time: 1,
       })
       const candles = Array.isArray(msg.candles) ? msg.candles : []
@@ -234,7 +237,7 @@ async function fetchFromDerivWS({ symbol, granularity, startEpoch, endEpoch, cou
         }
       }
 
-      if ((startEpoch != null && earliest <= startEpoch) || byEpoch.size >= targetCount || candles.length < PER_REQUEST) break
+      if ((startEpoch != null && earliest <= startEpoch) || byEpoch.size >= targetCount || earliest >= cursorEnd) break
       cursorEnd = earliest - 1
     }
 

@@ -157,8 +157,8 @@ exports.getBacktestCandles = async (req, res) => {
 //         ou start_date/end_date pour une période délimitée (conservant l'historique des années/mois antérieurs avant start_date jusqu'à aujourd'hui).
 exports.getMarketCandles = async (req, res) => {
   try {
-    const { provider: providerName = 'deriv', symbol, timeframe = 'H1', start_date, end_date } = req.query;
-    const count = Math.min(Math.max(Number(req.query.count) || 800, 1), MAX_CANDLES);
+    const { provider: providerName = 'deriv', symbol, timeframe = 'H1', start_date, end_date, end, anchorPrice } = req.query;
+    const count = Math.min(Math.max(Number(req.query.count) || 1200, 1), MAX_CANDLES);
     if (!symbol) return res.status(400).json({ message: 'Le symbole est requis' });
     const safeTf = isValidTimeframe(timeframe) ? timeframe : 'H1';
     const granularity = granularityOf(safeTf);
@@ -168,8 +168,57 @@ exports.getMarketCandles = async (req, res) => {
     const meta = provider?.getSymbolMeta?.(symbol) || { name: symbol, pip: 0.0001 };
 
     let candles = [];
+    const endEpochQuery = (end != null && !isNaN(Number(end)) && Number(end) > 0) ? Math.floor(Number(end)) : null;
+
     try {
-      if (provider && start_date) {
+      if (provider && endEpochQuery != null) {
+        // Pagination rétroactive illimitée lors du défilement vers la gauche (loadMore)
+        const targetEnd = endEpochQuery;
+        const targetStart = Math.max(631152000, targetEnd - count * granularity * 2); // >= An 1990
+        candles = await provider.fetchCandles({
+          symbol,
+          granularity,
+          start: targetStart,
+          end: targetEnd,
+          count,
+        });
+        candles = (Array.isArray(candles) ? candles : []).filter((c) => c.time <= targetEnd);
+
+        // Si le fournisseur réel atteint sa limite historique, assurer la continuité en amont jusqu'aux années précédentes
+        if (candles.length < Math.min(count, 200) && typeof provider.generateFallbackCandles === 'function') {
+          const anchor = candles.length > 0 ? candles[0] : null;
+          const fillEnd = anchor ? (anchor.time - granularity) : targetEnd;
+          const missing = Math.max(200, count - candles.length);
+          const fillStart = fillEnd - missing * granularity;
+          if (fillEnd > fillStart) {
+            const prefix = provider.generateFallbackCandles({
+              symbol,
+              granularity,
+              startEpoch: fillStart,
+              endEpoch: fillEnd,
+              count: missing,
+            });
+            if (Array.isArray(prefix) && prefix.length > 0) {
+              const targetAnchorPrice = anchor ? anchor.open : (Number(anchorPrice) > 0 ? Number(anchorPrice) : null);
+              if (targetAnchorPrice != null) {
+                const lastPrefixClose = prefix[prefix.length - 1].close;
+                const ratio = lastPrefixClose > 0 ? (targetAnchorPrice / lastPrefixClose) : 1;
+                const decimals = Math.max(2, Math.min(5, Math.round(-Math.log10(meta.pip || 0.0001))));
+                const alignedPrefix = prefix.map((c) => ({
+                  ...c,
+                  open: Number((c.open * ratio).toFixed(decimals)),
+                  high: Number((c.high * ratio).toFixed(decimals)),
+                  low: Number((c.low * ratio).toFixed(decimals)),
+                  close: Number((c.close * ratio).toFixed(decimals)),
+                }));
+                candles = [...alignedPrefix, ...candles];
+              } else {
+                candles = [...prefix, ...candles];
+              }
+            }
+          }
+        }
+      } else if (provider && start_date) {
         const nowSec = Math.floor(Date.now() / 1000);
         let targetStart = Math.floor(new Date(start_date).getTime() / 1000);
         let targetEnd = end_date
@@ -180,9 +229,9 @@ exports.getMarketCandles = async (req, res) => {
           targetStart = targetEnd - Math.max(granularity * 120, 86400 * 7);
         }
 
-        // Conserver un large historique antérieur (années/mois précédents : au moins 500 bougies avant la date de début choisie)
-        const historyBarsBefore = Math.max(500, Math.min(1800, Math.floor((targetEnd - targetStart) / granularity)));
-        const preMargin = Math.max(granularity * historyBarsBefore, Math.floor((targetEnd - targetStart) * 0.45));
+        // Conserver un large historique antérieur avant la date de début (au moins 1500 bougies)
+        const historyBarsBefore = Math.max(1500, Math.min(3500, Math.floor((targetEnd - targetStart) / granularity)));
+        const preMargin = Math.max(granularity * historyBarsBefore, Math.floor((targetEnd - targetStart) * 0.6));
         const fetchStart = Math.max(946684800, targetStart - preMargin); // >= An 2000
 
         const estimatedCandles = Math.ceil((targetEnd - fetchStart) / granularity);
@@ -196,9 +245,9 @@ exports.getMarketCandles = async (req, res) => {
         });
 
         // Si le fournisseur n'a pas assez d'historique antérieur avant la première bougie retournée, compléter en amont pour garantir l'historique antérieur
-        if (Array.isArray(candles) && candles.length > 0 && candles[0].time > targetStart - granularity * 60 && typeof provider.generateFallbackCandles === 'function') {
+        if (Array.isArray(candles) && candles.length > 0 && candles[0].time > targetStart - granularity * 200 && typeof provider.generateFallbackCandles === 'function') {
           const earliest = candles[0];
-          const neededBefore = Math.min(600, Math.ceil((earliest.time - fetchStart) / granularity));
+          const neededBefore = Math.min(1200, Math.max(400, Math.ceil((earliest.time - fetchStart) / granularity)));
           if (neededBefore > 10) {
             const prefix = provider.generateFallbackCandles({
               symbol,
@@ -209,14 +258,14 @@ exports.getMarketCandles = async (req, res) => {
             });
             if (Array.isArray(prefix) && prefix.length > 0) {
               const lastPrefixClose = prefix[prefix.length - 1].close;
-              const diff = earliest.open - lastPrefixClose;
+              const ratio = lastPrefixClose > 0 ? (earliest.open / lastPrefixClose) : 1;
               const decimals = Math.max(2, Math.min(5, Math.round(-Math.log10(meta.pip || 0.0001))));
               const alignedPrefix = prefix.map((c) => ({
                 ...c,
-                open: Number((c.open + diff).toFixed(decimals)),
-                high: Number((c.high + diff).toFixed(decimals)),
-                low: Number((c.low + diff).toFixed(decimals)),
-                close: Number((c.close + diff).toFixed(decimals)),
+                open: Number((c.open * ratio).toFixed(decimals)),
+                high: Number((c.high * ratio).toFixed(decimals)),
+                low: Number((c.low * ratio).toFixed(decimals)),
+                close: Number((c.close * ratio).toFixed(decimals)),
               }));
               candles = [...alignedPrefix, ...candles];
             }
@@ -233,8 +282,8 @@ exports.getMarketCandles = async (req, res) => {
 
     if (!Array.isArray(candles) || candles.length === 0) {
       if (provider && typeof provider.generateFallbackCandles === 'function') {
-        const nowSec = Math.floor(Date.now() / 1000);
-        const targetStart = start_date ? Math.floor(new Date(start_date).getTime() / 1000) : (nowSec - count * granularity);
+        const nowSec = endEpochQuery || Math.floor(Date.now() / 1000);
+        const targetStart = (endEpochQuery == null && start_date) ? Math.floor(new Date(start_date).getTime() / 1000) : (nowSec - count * granularity);
         const fetchStart = targetStart - granularity * 400;
         const totalBars = Math.min(MAX_CANDLES, Math.max(count, Math.ceil((nowSec - fetchStart) / granularity)));
         candles = provider.generateFallbackCandles({

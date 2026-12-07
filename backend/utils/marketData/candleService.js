@@ -95,7 +95,38 @@ async function getCandles(instrument, timeframeKey, count = 1000, end = null) {
 
     const granularity = GRAN[timeframeKey] || 3600;
     const start = targetEnd - (n * granularity * 2);
-    const candles = await provider.fetchCandles({ symbol: providerSymbol, granularity, start, end: targetEnd, count: n });
+    let candles = await provider.fetchCandles({ symbol: providerSymbol, granularity, start, end: targetEnd, count: n });
+    candles = Array.isArray(candles) ? candles.filter((c) => c.time <= targetEnd) : [];
+    if (end && candles.length < Math.min(n, 150) && typeof provider.generateFallbackCandles === 'function') {
+      const earliest = candles[0];
+      const fillEnd = earliest ? (earliest.time - granularity) : targetEnd;
+      const missing = Math.max(200, n - candles.length);
+      const fillStart = fillEnd - missing * granularity;
+      if (fillEnd > fillStart) {
+        const prefix = provider.generateFallbackCandles({
+          symbol: providerSymbol,
+          granularity,
+          startEpoch: fillStart,
+          endEpoch: fillEnd,
+          count: missing,
+        });
+        if (Array.isArray(prefix) && prefix.length > 0 && earliest?.open > 0) {
+          const lastPrefixClose = prefix[prefix.length - 1].close;
+          const ratio = lastPrefixClose > 0 ? (earliest.open / lastPrefixClose) : 1;
+          const decimals = providerSymbol.includes('JPY') ? 3 : 5;
+          const aligned = prefix.map((c) => ({
+            ...c,
+            open: Number((c.open * ratio).toFixed(decimals)),
+            high: Number((c.high * ratio).toFixed(decimals)),
+            low: Number((c.low * ratio).toFixed(decimals)),
+            close: Number((c.close * ratio).toFixed(decimals)),
+          }));
+          candles = [...aligned, ...candles];
+        } else if (Array.isArray(prefix) && prefix.length > 0) {
+          candles = [...prefix, ...candles];
+        }
+      }
+    }
     if (candles && candles.length > 0) return candles.slice(-n);
   } catch (err) {
     console.warn(`[candleService] Erreur ${instrument.symbol} (${err.message}). Utilisation fallback.`);

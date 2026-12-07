@@ -226,7 +226,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
         }
         const olderKline = Array.from(byBucket.values()).sort((a, b) => a.timestamp - b.timestamp);
         if (!olderKline.length) {
-          hasMoreHistoryRef.current = false;
+          if (!olderRaw.length) hasMoreHistoryRef.current = false;
           chart.applyMoreData([], false);
         } else {
           chart.applyMoreData(olderKline, true);
@@ -341,7 +341,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
       hasLoadedOnceRef.current = true;
       lastRef.current = preloaded[preloaded.length - 1] || null;
       setChartCandlesData(symbol, preloaded);
-      chartRef.current.applyNewData(preloaded);
+      chartRef.current.applyNewData(preloaded, true);
       if (!sameSymbol) {
         chartRef.current.setBarSpace?.(9);
         chartRef.current.scrollToRealTime?.();
@@ -402,7 +402,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
 
           if (!isBackground) {
             setChartCandlesData(symbol, kline);
-            chartRef.current.applyNewData(kline);
+            chartRef.current.applyNewData(kline, true);
             if (!sameSymbol || !preloaded) {
               chartRef.current.setBarSpace?.(9);
               chartRef.current.scrollToRealTime?.();
