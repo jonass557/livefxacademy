@@ -74,9 +74,10 @@ export default function ReplayChart({
   const lastJumpSignalRef = useRef(0);
   const pendingCutToStartRef = useRef(false);
   const activeReplayTimeRef = useRef(null);
-  const lastSymbolRef = useRef(symbol);
+  const lastSymbolRef = useRef(null);
   const klineDataRef = useRef([]);
   const hasLoadedOnceRef = useRef(false);
+  const chartUnbindRef = useRef(null);
 
   const [mode, setMode] = useState('full');       // 'full' | 'replay'
   const [playing, setPlaying] = useState(false);
@@ -686,17 +687,15 @@ export default function ReplayChart({
   const executeCutAtCandleRef = useRef(executeCutAtCandle);
   executeCutAtCandleRef.current = executeCutAtCandle;
 
-  // Initialisation UNIQUE du graphique KLineCharts (ne détruit jamais le canvas lors d'un changement de timeframe)
-  useEffect(() => {
+  const initChartInstance = useCallback(() => {
     const el = containerRef.current;
-    if (!el) return;
+    if (!el || chartRef.current) return chartRef.current;
     ensureCustomOverlaysAndIndicators();
     const chart = init(el);
     chartRef.current = chart;
     chart.setStyles(buildKLineStyles(chartColors));
     const unbindMT4 = configureMT4Chart(chart);
 
-    // Écouteur pour la prévisualisation de la ligne de coupe verticale mobile
     const crosshairUnsub = chart.subscribeAction('onCrosshairChange', (data) => {
       if (!isCuttingRef.current) return;
       if (data?.kLineData?.timestamp) {
@@ -712,7 +711,6 @@ export default function ReplayChart({
       }
     });
 
-    // Écouteur pour le clic sur une bougie pour exécuter la coupe
     const candleClickUnsub = chart.subscribeAction('onCandleBarClick', (data) => {
       if (isCuttingRef.current) {
         const list = klineDataRef.current || [];
@@ -723,7 +721,7 @@ export default function ReplayChart({
       }
     });
 
-    return () => {
+    chartUnbindRef.current = () => {
       try { saveDrawingsRef.current?.(); } catch (_) {}
       unbindMT4?.();
       try {
@@ -734,13 +732,24 @@ export default function ReplayChart({
       dispose(el);
       chartRef.current = null;
     };
+    return chart;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Nettoyage UNIQUE au démontage réel du composant
+  useEffect(() => {
+    initChartInstance();
+    return () => {
+      chartUnbindRef.current?.();
+      chartUnbindRef.current = null;
+    };
+  }, [initChartInstance]);
+
   // Mise à jour fluide en place des bougies (changement de timeframe ou de symbole sans recharger le graphique)
   useEffect(() => {
-    const chart = chartRef.current;
-    if (!chart || !klineData.length) return;
+    if (!klineData.length) return;
+    const chart = chartRef.current || initChartInstance();
+    if (!chart) return;
     chart.setPriceVolumePrecision?.(priceDigits, 0);
 
     const sameSymbol = lastSymbolRef.current === symbol;
@@ -766,6 +775,7 @@ export default function ReplayChart({
       if (!sameSymbol) chart.setBarSpace?.(9);
       chart.scrollToRealTime?.();
       drawPeriodBoundsRef.current?.();
+      requestAnimationFrame(() => chart.resize?.());
       setTimeout(() => restoreDrawingsRef.current?.(), 40);
 
       indexRef.current = resumeIdx;
@@ -784,6 +794,7 @@ export default function ReplayChart({
         chart.scrollToRealTime?.();
       }
       drawPeriodBoundsRef.current?.();
+      requestAnimationFrame(() => chart.resize?.());
       setTimeout(() => restoreDrawingsRef.current?.(), 40);
 
       indexRef.current = klineData.length - 1;
@@ -796,7 +807,7 @@ export default function ReplayChart({
       isCuttingRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [klineData, priceDigits, symbol]);
+  }, [klineData, priceDigits, symbol, initChartInstance]);
 
   // Clic direct sur le conteneur pour assurer la coupe même si le clic n'atteint pas le corps de la bougie (tactile & souris)
   const handleContainerClick = (e) => {
@@ -1174,14 +1185,7 @@ export default function ReplayChart({
     toast.info('Solde et trades réinitialisés');
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center rounded-xl border h-64 text-sm text-muted-foreground gap-2">
-        <Loader2 className="h-4 w-4 animate-spin" /> Chargement du graphique…
-      </div>
-    );
-  }
-  if (error) {
+  if (error && !candles?.length && !loading) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border h-64 text-sm text-destructive gap-3 p-4 text-center">
         <p className="font-semibold">{error}</p>
@@ -1193,7 +1197,7 @@ export default function ReplayChart({
       </div>
     );
   }
-  if (!candles?.length) {
+  if (!candles?.length && !loading) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border h-64 text-sm text-muted-foreground gap-2 p-4 text-center">
         <p className="font-medium">Aucune bougie disponible pour la période sélectionnée.</p>
