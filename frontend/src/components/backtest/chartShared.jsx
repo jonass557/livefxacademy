@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import api, { API_URL } from '../../lib/api';
 import { demoApi } from '../../lib/demoApi';
@@ -25,7 +26,7 @@ import {
   Equal, AlignJustify, Square, Type, Eraser, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Pencil, FunctionSquare,
   ArrowRight, ArrowUpRight, MapPin, ArrowUp, ArrowDown, TrendingUp, TrendingDown,
   Paintbrush, Waves, GitCommit, Grid, Palette, RotateCcw, Settings, X, Check,
-  Trash2, Clock, Route, Bell, BellRing, Volume2, Plus, Mail, Layers, Clipboard, Table2,
+  Trash2, Clock, Route, Bell, BellRing, Volume2, Plus, Mail, Layers, Clipboard, Table2, GripVertical,
 } from 'lucide-react';
 
 // ---- Store réactif du dernier prix et des bougies pour l'évolution dynamique des trades (Positions Long/Short TradingView) ----
@@ -3113,22 +3114,24 @@ export function Dropdown({ trigger, open, setOpen, children, align = 'left', wid
   return (
     <div ref={ref} className="relative inline-block shrink-0" data-chart-dropdown-wrapper>
       <div onClick={(e) => e.stopPropagation()}>{trigger}</div>
-      {open && (
+      {open && typeof document !== 'undefined' && createPortal(
         <div
           ref={menuRef}
           data-chart-dropdown
           onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
           style={{
             position: 'fixed',
             top: `${coords.top}px`,
             maxHeight: `${coords.maxH || 480}px`,
             ...(coords.alignRight ? { right: `${coords.right}px` } : { left: `${coords.left}px` }),
           }}
-          className={`z-[130] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-2xl ${width}`}
+          className={`z-[140] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-2xl ${width}`}
         >
           {children}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -3618,11 +3621,17 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         return true;
       },
       onPressedMoveStart: () => {
-        try { chart.setScrollEnabled?.(false); } catch (_) {}
+        try {
+          chart._lfxIsOverlayActive = true;
+          chart.setScrollEnabled?.(false);
+        } catch (_) {}
         return false;
       },
       onPressedMoveEnd: () => {
-        try { chart.setScrollEnabled?.(true); } catch (_) {}
+        try {
+          chart._lfxIsOverlayActive = false;
+          chart.setScrollEnabled?.(true);
+        } catch (_) {}
         setTimeout(() => saveDrawings(), 60);
         return true;
       },
@@ -4381,6 +4390,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
 
         if (chart) {
           try {
+            chart._lfxIsOverlayActive = false;
             chart.setScrollEnabled?.(true);
             chart.setZoomEnabled?.(true);
           } catch (_) {}
@@ -4398,6 +4408,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       } else {
         if (chart) {
           try {
+            chart._lfxIsOverlayActive = false;
             chart.setScrollEnabled?.(true);
             chart.setZoomEnabled?.(true);
           } catch (_) {}
@@ -4417,11 +4428,15 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       lastTouchTs = Date.now();
       if (e.touches.length === 1) {
         handleStart(e.touches[0].clientX, e.touches[0].clientY, e.target, true, e);
+        if (chartRef?.current) {
+          chartRef.current._lfxIsOverlayActive = Boolean(touchDragInfoRef.current || drawingOverlayIdRef.current);
+        }
       } else if (e.touches.length > 1) {
         // Geste multi-doigts (zoom/pan) : annuler un éventuel drag d'outil en cours pour éviter les déplacements involontaires
         if (touchDragInfoRef.current && touchDragInfoRef.current.mode === 'edit_handle') {
           touchDragInfoRef.current = null;
           try {
+            if (chartRef?.current) chartRef.current._lfxIsOverlayActive = false;
             chartRef?.current?.setScrollEnabled?.(true);
             chartRef?.current?.setZoomEnabled?.(true);
           } catch (_) {}
@@ -4431,6 +4446,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     const onTouchMove = (e) => {
       lastTouchTs = Date.now();
       if (e.touches.length === 1 && touchDragInfoRef.current) {
+        if (chartRef?.current) chartRef.current._lfxIsOverlayActive = true;
         handleMove(e.touches[0].clientX, e.touches[0].clientY, () => {
           e.preventDefault();
           e.stopPropagation();
@@ -4446,6 +4462,9 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       if (Date.now() - lastTouchTs < 750) return;
       if (e.button === 0) {
         handleStart(e.clientX, e.clientY, e.target, false, e);
+        if (chartRef?.current) {
+          chartRef.current._lfxIsOverlayActive = Boolean(touchDragInfoRef.current || drawingOverlayIdRef.current);
+        }
       }
     };
     const onMouseMove = (e) => {
@@ -6008,12 +6027,48 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
   }
 
   const isDrawing = isOverlayDrawing(overlay);
+  const [barOffset, setBarOffset] = useState({ x: 0, y: 0 });
+  const startBarDrag = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX - barOffset.x;
+    const startY = e.clientY - barOffset.y;
+    try { e.currentTarget?.setPointerCapture?.(e.pointerId); } catch (_) {}
+    const onMove = (ev) => {
+      ev.preventDefault();
+      setBarOffset({ x: ev.clientX - startX, y: ev.clientY - startY });
+    };
+    const onUp = (ev) => {
+      try { ev?.currentTarget?.releasePointerCapture?.(ev.pointerId); } catch (_) {}
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
 
   return (
-    <div className={`pointer-events-auto absolute top-2 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center ${className}`}>
-      {/* Barre flottante façon TradingView */}
-      <div className="flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-full bg-card/95 border border-primary/50 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-top-2 duration-150">
-        <div className="flex items-center gap-1.5">
+    <div
+      data-chart-toolbar
+      onPointerDown={(e) => e.stopPropagation()}
+      style={{ transform: `translate(calc(-50% + ${barOffset.x}px), ${barOffset.y}px)` }}
+      className={`pointer-events-auto absolute top-2 left-1/2 z-40 flex flex-col items-center max-w-[calc(100vw-48px)] ${className}`}
+    >
+      {/* Barre flottante façon TradingView (déplaçable à la souris ou au doigt) */}
+      <div className="flex items-center gap-1.5 sm:gap-2 px-2 py-1.5 rounded-full bg-card/95 border border-primary/50 shadow-2xl backdrop-blur-md overflow-x-auto no-scrollbar max-w-full animate-in fade-in slide-in-from-top-2 duration-150">
+        <button
+          type="button"
+          data-drag-handle
+          onPointerDown={startBarDrag}
+          style={{ touchAction: 'none' }}
+          className="flex items-center justify-center h-7 w-6 text-muted-foreground/75 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
+          title={isEn ? 'Move toolbar' : 'Déplacer la barre'}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
           <span className="h-2 w-2 rounded-full bg-primary animate-pulse shrink-0" />
           <span className="text-xs font-semibold text-foreground max-w-[120px] sm:max-w-[200px] truncate">
             {label}
@@ -6641,104 +6696,228 @@ export function setupYAxisDrag(chart) {
   const initDrag = () => {
     try {
       const yAxisDom = chart.getDom?.('candle_pane', 'yAxis');
-      if (!yAxisDom) return;
+      const mainDom = chart.getDom?.('candle_pane', 'main');
+      const xAxisDom = chart.getDom?.('x_axis', 'main') || chart.getDom?.('candle_pane', 'xAxis');
+      if (!yAxisDom && !mainDom) return;
 
-      yAxisDom.style.touchAction = 'none';
-      yAxisDom.style.cursor = 'ns-resize';
-      yAxisDom.style.userSelect = 'none';
-      yAxisDom.style.webkitUserSelect = 'none';
+      const cleanups = [];
 
-      let isDragging = false;
-      let startY = 0;
-      let initialRange = null;
+      if (xAxisDom) {
+        xAxisDom.style.touchAction = 'none';
+      }
 
-      const onPointerDown = (e) => {
-        if (e.button !== undefined && e.button !== 0) return;
-        const pane = chart.getDrawPaneById?.('candle_pane');
-        const yAxis = pane?.getAxisComponent?.();
-        if (!yAxis) return;
+      if (yAxisDom) {
+        yAxisDom.style.touchAction = 'none';
+        yAxisDom.style.cursor = 'ns-resize';
+        yAxisDom.style.userSelect = 'none';
+        yAxisDom.style.webkitUserSelect = 'none';
 
-        const currentRange = yAxis.getRange?.();
-        if (!currentRange || !currentRange.range) return;
+        let isDragging = false;
+        let startY = 0;
+        let initialRange = null;
 
-        isDragging = true;
-        startY = e.clientY;
-        initialRange = { ...currentRange };
+        const onPointerDown = (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          const pane = chart.getDrawPaneById?.('candle_pane');
+          const yAxis = pane?.getAxisComponent?.();
+          if (!yAxis) return;
 
-        // Empêche le comportement natif défectueux de KLineCharts
-        e.preventDefault();
-        e.stopPropagation();
+          const currentRange = yAxis.getRange?.();
+          if (!currentRange || !currentRange.range) return;
 
-        try {
-          e.target?.setPointerCapture?.(e.pointerId);
-        } catch (_) {}
+          isDragging = true;
+          startY = e.clientY;
+          initialRange = { ...currentRange };
+          yAxis.setAutoCalcTickFlag?.(false);
 
-        const onPointerMove = (ev) => {
-          if (!isDragging || !initialRange) return;
-          ev.preventDefault();
-          ev.stopPropagation();
+          e.preventDefault();
+          e.stopPropagation();
 
-          const deltaY = ev.clientY - startY;
-          // Glissement vers le HAUT (deltaY < 0) : agrandit les bougies verticalement (réduit le range de prix)
-          // Glissement vers le BAS (deltaY > 0) : compresse les bougies verticalement (augmente le range de prix)
-          const scale = Math.exp(deltaY * 0.005);
-          const newRange = Math.max(initialRange.range * scale, initialRange.range * 0.02);
-          const difRange = (newRange - initialRange.range) / 2;
-          const newFrom = initialRange.from - difRange;
-          const newTo = initialRange.to + difRange;
-          const newRealFrom = yAxis.convertToRealValue(newFrom);
-          const newRealTo = yAxis.convertToRealValue(newTo);
-
-          yAxis.setRange({
-            from: newFrom,
-            to: newTo,
-            range: newRange,
-            realFrom: newRealFrom,
-            realTo: newRealTo,
-            realRange: newRealTo - newRealFrom,
-          });
-          chart.adjustPaneViewport?.(false, true, true, true);
-        };
-
-        const onPointerUp = (ev) => {
-          if (!isDragging) return;
-          isDragging = false;
-          initialRange = null;
-          ev.stopPropagation();
           try {
-            ev.target?.releasePointerCapture?.(ev.pointerId);
+            e.target?.setPointerCapture?.(e.pointerId);
           } catch (_) {}
-          window.removeEventListener('pointermove', onPointerMove, true);
-          window.removeEventListener('pointerup', onPointerUp, true);
-          window.removeEventListener('pointercancel', onPointerUp, true);
+
+          const onPointerMove = (ev) => {
+            if (!isDragging || !initialRange) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+
+            const deltaY = ev.clientY - startY;
+            const scale = Math.exp(deltaY * 0.005);
+            const newRange = Math.max(initialRange.range * scale, initialRange.range * 0.02);
+            const difRange = (newRange - initialRange.range) / 2;
+            const newFrom = initialRange.from - difRange;
+            const newTo = initialRange.to + difRange;
+            const newRealFrom = yAxis.convertToRealValue(newFrom);
+            const newRealTo = yAxis.convertToRealValue(newTo);
+
+            yAxis.setAutoCalcTickFlag?.(false);
+            yAxis.setRange({
+              from: newFrom,
+              to: newTo,
+              range: newRange,
+              realFrom: newRealFrom,
+              realTo: newRealTo,
+              realRange: newRealTo - newRealFrom,
+            });
+            chart.adjustPaneViewport?.(false, true, true, true);
+          };
+
+          const onPointerUp = (ev) => {
+            if (!isDragging) return;
+            isDragging = false;
+            initialRange = null;
+            ev.stopPropagation();
+            try {
+              ev.target?.releasePointerCapture?.(ev.pointerId);
+            } catch (_) {}
+            window.removeEventListener('pointermove', onPointerMove, true);
+            window.removeEventListener('pointerup', onPointerUp, true);
+            window.removeEventListener('pointercancel', onPointerUp, true);
+          };
+
+          window.addEventListener('pointermove', onPointerMove, { capture: true, passive: false });
+          window.addEventListener('pointerup', onPointerUp, { capture: true });
+          window.addEventListener('pointercancel', onPointerUp, { capture: true });
         };
 
-        window.addEventListener('pointermove', onPointerMove, { capture: true, passive: false });
-        window.addEventListener('pointerup', onPointerUp, { capture: true });
-        window.addEventListener('pointercancel', onPointerUp, { capture: true });
-      };
+        const onDblClick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          resetPriceY(chart);
+        };
 
-      const onDblClick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        resetPriceY(chart);
-      };
+        const onWheel = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const factor = e.deltaY < 0 ? 0.90 : 1.10;
+          zoomPriceY(chart, factor);
+        };
 
-      const onWheel = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const factor = e.deltaY < 0 ? 0.90 : 1.10;
-        zoomPriceY(chart, factor);
-      };
+        yAxisDom.addEventListener('pointerdown', onPointerDown, { passive: false });
+        yAxisDom.addEventListener('dblclick', onDblClick);
+        yAxisDom.addEventListener('wheel', onWheel, { passive: false });
 
-      yAxisDom.addEventListener('pointerdown', onPointerDown, { passive: false });
-      yAxisDom.addEventListener('dblclick', onDblClick);
-      yAxisDom.addEventListener('wheel', onWheel, { passive: false });
+        cleanups.push(() => {
+          yAxisDom.removeEventListener('pointerdown', onPointerDown);
+          yAxisDom.removeEventListener('dblclick', onDblClick);
+          yAxisDom.removeEventListener('wheel', onWheel);
+        });
+      }
+
+      if (mainDom) {
+        mainDom.style.touchAction = 'none';
+        mainDom.style.overscrollBehavior = 'contain';
+
+        // 1) Empêcher le navigateur de zoomer la page sur Ctrl+Molette / Pinch trackpad : seul le graphique zoome
+        const onMainWheel = (e) => {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = mainDom.getBoundingClientRect();
+            const coord = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+            chart.zoomAtCoordinate?.(e.deltaY < 0 ? 0.1 : -0.1, coord);
+          }
+        };
+
+        // 2) Empêcher le pinch multi-doigts de zoomer toute la page sur mobile/tablette
+        const onMultiTouch = (e) => {
+          if (e.touches && e.touches.length >= 2) {
+            e.preventDefault();
+          }
+        };
+
+        // 3) Permettre le déplacement vertical (haut / bas) en plus de gauche / droite sans bloquer l'édition d'outils
+        let panActive = false;
+        let panStartY = 0;
+        let panInitialRange = null;
+        let wasAutoCalc = true;
+
+        const onPanPointerDown = (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          if (!e.isPrimary) {
+            panActive = false;
+            return;
+          }
+          if (chart._lfxIsOverlayActive) {
+            panActive = false;
+            return;
+          }
+          const pane = chart.getDrawPaneById?.('candle_pane');
+          const yAxis = pane?.getAxisComponent?.();
+          if (!yAxis) return;
+          wasAutoCalc = Boolean(yAxis.getAutoCalcTickFlag?.());
+          const r = yAxis.getRange?.();
+          if (!r || !r.range) return;
+          panActive = true;
+          panStartY = e.clientY;
+          panInitialRange = { ...r };
+        };
+
+        const onPanPointerMove = (e) => {
+          if (!panActive || !panInitialRange || !e.isPrimary) return;
+          if (chart._lfxIsOverlayActive) {
+            panActive = false;
+            return;
+          }
+          const deltaY = e.clientY - panStartY;
+          if (wasAutoCalc && Math.abs(deltaY) < 6) return;
+
+          const pane = chart.getDrawPaneById?.('candle_pane');
+          const yAxis = pane?.getAxisComponent?.();
+          if (!yAxis) return;
+
+          // Si KLineCharts gère déjà le pan vertical parce que autoCalc est false, ne le débloquer qu'au premier passage
+          if (wasAutoCalc) {
+            yAxis.setAutoCalcTickFlag?.(false);
+            const bounding = pane?.getBounding?.();
+            const h = bounding?.height || mainDom.clientHeight || 400;
+            const scale = (yAxis.isReverse?.() ? -deltaY : deltaY) / h;
+            const difRange = panInitialRange.range * scale;
+            const newFrom = panInitialRange.from + difRange;
+            const newTo = panInitialRange.to + difRange;
+            const newRealFrom = yAxis.convertToRealValue(newFrom);
+            const newRealTo = yAxis.convertToRealValue(newTo);
+            yAxis.setRange({
+              from: newFrom,
+              to: newTo,
+              range: newTo - newFrom,
+              realFrom: newRealFrom,
+              realTo: newRealTo,
+              realRange: newRealTo - newRealFrom,
+            });
+            chart.adjustPaneViewport?.(false, true, true, true);
+          }
+        };
+
+        const onPanPointerUp = () => {
+          panActive = false;
+          panInitialRange = null;
+        };
+
+        mainDom.addEventListener('wheel', onMainWheel, { passive: false });
+        mainDom.addEventListener('touchstart', onMultiTouch, { passive: false });
+        mainDom.addEventListener('touchmove', onMultiTouch, { passive: false });
+        mainDom.addEventListener('pointerdown', onPanPointerDown, { passive: true });
+        window.addEventListener('pointermove', onPanPointerMove, { passive: true });
+        window.addEventListener('pointerup', onPanPointerUp);
+        window.addEventListener('pointercancel', onPanPointerUp);
+
+        cleanups.push(() => {
+          mainDom.removeEventListener('wheel', onMainWheel);
+          mainDom.removeEventListener('touchstart', onMultiTouch);
+          mainDom.removeEventListener('touchmove', onMultiTouch);
+          mainDom.removeEventListener('pointerdown', onPanPointerDown);
+          window.removeEventListener('pointermove', onPanPointerMove);
+          window.removeEventListener('pointerup', onPanPointerUp);
+          window.removeEventListener('pointercancel', onPanPointerUp);
+        });
+      }
 
       cleanupListeners = () => {
-        yAxisDom.removeEventListener('pointerdown', onPointerDown);
-        yAxisDom.removeEventListener('dblclick', onDblClick);
-        yAxisDom.removeEventListener('wheel', onWheel);
+        cleanups.forEach((fn) => {
+          try { fn(); } catch (_) {}
+        });
       };
     } catch (err) {
       console.warn('setupYAxisDrag error:', err);
@@ -6780,6 +6959,41 @@ export function configureMT4Chart(chart) {
   }
 
   return setupYAxisDrag(chart);
+}
+
+// Empêche le navigateur (mobile, tablette, trackpad PC) de zoomer toute la page sur les vues graphiques :
+// seul le canvas du graphique reçoit les gestes de zoom.
+export function useChartOnlyZoom() {
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const meta = document.querySelector('meta[name="viewport"]');
+    const prevContent = meta ? meta.getAttribute('content') : null;
+    if (meta) {
+      meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
+    }
+    const blockGesture = (e) => e.preventDefault();
+    const blockDocCtrlWheel = (e) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    };
+    const blockMultiTouchPageZoom = (e) => {
+      if (e.touches && e.touches.length >= 2) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('gesturestart', blockGesture, { passive: false });
+    document.addEventListener('gesturechange', blockGesture, { passive: false });
+    document.addEventListener('wheel', blockDocCtrlWheel, { passive: false });
+    document.addEventListener('touchmove', blockMultiTouchPageZoom, { passive: false });
+    return () => {
+      if (meta && prevContent !== null) {
+        meta.setAttribute('content', prevContent);
+      }
+      document.removeEventListener('gesturestart', blockGesture);
+      document.removeEventListener('gesturechange', blockGesture);
+      document.removeEventListener('wheel', blockDocCtrlWheel);
+      document.removeEventListener('touchmove', blockMultiTouchPageZoom);
+    };
+  }, []);
 }
 
 export function ChartZoomControls({ chartRef, className = '' }) {

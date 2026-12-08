@@ -27,6 +27,24 @@
   }
 }
 
+/* Empêcher le pinch-to-zoom ou glissement de zoomer/déplacer la page entière : seul le graphique réagit */
+[data-chart-container],
+[data-chart-container] canvas,
+[data-chart-container] > div {
+  touch-action: none !important;
+  overscroll-behavior: contain;
+}
+[data-chart-container] [data-chart-toolbar],
+[data-chart-container] [data-chart-toolbar] *,
+[data-chart-container] [data-chart-dropdown],
+[data-chart-container] [data-chart-dropdown] *,
+[data-chart-container] button {
+  touch-action: manipulation !important;
+}
+[data-drag-handle] {
+  touch-action: none !important;
+}
+
 /* Garantir que les menus déroulants et barres d'outils restent au-dessus du graphique */
 [data-chart-toolbar] {
   position: relative;
@@ -37,5 +55,5 @@
   z-index: 40;
 }
 [data-chart-dropdown] {
-  z-index: 120 !important;
+  z-index: 130 !important;
 }

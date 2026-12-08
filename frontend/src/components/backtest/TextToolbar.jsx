@@ -304,15 +304,23 @@ export default function TextToolbar({
 
   const startDrag = (e) => {
     e.preventDefault();
+    e.stopPropagation();
     const startX = e.clientX - dragOffset.x;
     const startY = e.clientY - dragOffset.y;
-    const onMove = (ev) => setDragOffset({ x: ev.clientX - startX, y: ev.clientY - startY });
-    const onUp = () => {
+    try { e.currentTarget?.setPointerCapture?.(e.pointerId); } catch (_) {}
+    const onMove = (ev) => {
+      ev.preventDefault();
+      setDragOffset({ x: ev.clientX - startX, y: ev.clientY - startY });
+    };
+    const onUp = (ev) => {
+      try { ev?.currentTarget?.releasePointerCapture?.(ev.pointerId); } catch (_) {}
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const applySettingsModal = () => {
@@ -349,8 +357,10 @@ export default function TextToolbar({
           {/* Handle */}
           <button
             type="button"
+            data-drag-handle
             onPointerDown={startDrag}
-            className="flex items-center justify-center h-8 w-5 text-muted-foreground/70 hover:text-foreground cursor-grab active:cursor-grabbing"
+            style={{ touchAction: 'none' }}
+            className="flex items-center justify-center h-8 w-7 text-muted-foreground/75 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
             title={isEn ? 'Move toolbar' : 'Déplacer la barre'}
           >
             <GripVertical className="h-4 w-4" />

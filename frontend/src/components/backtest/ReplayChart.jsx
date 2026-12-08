@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { init, dispose } from 'klinecharts';
 import { Button } from '../ui/button';
 import { toast } from 'sonner';
@@ -13,7 +14,7 @@ import {
   ChartErrorBoundary, Dropdown, usePriceAlerts, ChartAlertsMenu,
   CreatePriceAlertDialog, ChartContextMenu, ChartTableViewModal, ChartQuickOrderModal,
   resetPriceY, setChartLatestPrice, setChartCandlesData,
-  formatAlertNotificationMessage,
+  formatAlertNotificationMessage, useChartOnlyZoom,
 } from './chartShared';
 import TradingViewNavbar, { getStoredTvSettings } from './TradingViewNavbar';
 import TradingViewSidebar from './TradingViewSidebar';
@@ -60,6 +61,7 @@ export default function ReplayChart({
   pip = 0.0001, lot = 0.1, initialBalance = 10000,
   loading = false, replaySignal = 0, jumpToStartSignal = 0, toolbarExtras = null, error = null, onRetry = null,
 }) {
+  useChartOnlyZoom();
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const timerRef = useRef(null);
@@ -1316,8 +1318,8 @@ export default function ReplayChart({
   const digits = priceDigits;
 
   const wrapClass = fullscreen
-    ? 'fixed inset-0 z-[60] flex flex-col gap-1 bg-background p-1 overflow-hidden'
-    : 'flex-1 min-h-0 w-full flex flex-col gap-1 overflow-hidden';
+    ? 'fixed inset-0 z-[60] flex flex-col gap-1 bg-background p-1 overflow-hidden overscroll-none'
+    : 'flex-1 min-h-0 w-full flex flex-col gap-1 overflow-hidden overscroll-none';
   const chartHeight = fullscreen ? undefined : '100%';
 
   const renderOrderFormContent = (onAfterSubmit) => (
@@ -1546,8 +1548,8 @@ export default function ReplayChart({
           className="pl-[64px] sm:pl-20"
           replayControls={
             <>
-              {/* ========== MOBILE (< md) : UN SEUL BOUTON DANS L'ENTÊTE POUR TOUT DÉROULER ========== */}
-              <div ref={mobileBacktestRef} className="md:hidden relative shrink-0">
+              {/* ========== MOBILE & TABLETTE (< lg) : UN SEUL BOUTON DANS L'ENTÊTE POUR TOUT DÉROULER ========== */}
+              <div ref={mobileBacktestRef} className="lg:hidden relative shrink-0">
                 <Button
                   size="sm"
                   variant={mobileBacktestOpen || playing || isCutting ? 'default' : 'outline'}
@@ -1563,12 +1565,14 @@ export default function ReplayChart({
                   <ChevronDown className={`h-3 w-3 transition-transform ${mobileBacktestOpen ? 'rotate-180' : ''}`} />
                 </Button>
 
-                {mobileBacktestOpen && (
+                {mobileBacktestOpen && typeof document !== 'undefined' && createPortal(
                   <div
                     data-mobile-backtest-panel
                     data-chart-dropdown
                     onClick={(e) => e.stopPropagation()}
-                    className="fixed z-[115] top-[46px] left-2 right-2 max-w-md mx-auto max-h-[82vh] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-3 space-y-3 animate-in fade-in zoom-in-95 duration-100"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    className="fixed z-[135] top-[48px] left-2 right-2 max-w-md mx-auto max-h-[calc(100dvh-60px)] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-3 space-y-3 animate-in fade-in zoom-in-95 duration-100"
                   >
                     {/* En-tête Solde / Équité / Date */}
                     <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/40 px-2.5 py-2 text-xs font-mono">
@@ -1753,12 +1757,13 @@ export default function ReplayChart({
                         </div>
                       )}
                     </div>
-                  </div>
+                  </div>,
+                  document.body
                 )}
               </div>
 
-              {/* ========== DESKTOP (md+) : CONTRÔLES COMPACTS SUR LA MÊME NAVBAR ========== */}
-              <div className="hidden md:flex items-center gap-1 shrink-0">
+              {/* ========== DESKTOP (lg+) : CONTRÔLES COMPACTS SUR LA MÊME NAVBAR ========== */}
+              <div className="hidden lg:flex items-center gap-1 shrink-0">
                 {/* 1. Bouton CUT (Couper) */}
                 <Button
                   size="sm"
@@ -2066,7 +2071,7 @@ export default function ReplayChart({
           <div
             ref={containerRef}
             className="w-full h-full"
-            style={{ width: '100%', height: '100%', minHeight: '220px' }}
+            style={{ width: '100%', height: '100%', minHeight: '220px', touchAction: 'none', overscrollBehavior: 'contain' }}
             onContextMenu={handleContextMenu}
           />
           <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />

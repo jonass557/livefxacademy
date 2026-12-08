@@ -17,7 +17,7 @@ import {
   ChartErrorBoundary, usePriceAlerts, ChartAlertsMenu,
   CreatePriceAlertDialog, ChartContextMenu, ChartTableViewModal, ChartQuickOrderModal,
   resetPriceY, setChartLatestPrice, setChartCandlesData,
-  formatAlertNotificationMessage,
+  formatAlertNotificationMessage, useChartOnlyZoom,
 } from '../backtest/chartShared';
 import TradingViewNavbar, { getStoredTvSettings } from '../backtest/TradingViewNavbar';
 import TradingViewSidebar from '../backtest/TradingViewSidebar';
@@ -33,6 +33,7 @@ import { useRealtimeQuote } from '../../hooks/useMarketSocket';
 const RELOAD_MS = 20000;
 
 export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSymbol, timeframe, onSelectTimeframe, liveQuote, positions = [], orders = [], onOpenTrade, onPlaceMarket, onPlacePending }) {
+  useChartOnlyZoom();
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const timerRef = useRef(null);
@@ -775,8 +776,8 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
   }, []);
 
   const wrapClass = fullscreen
-    ? 'fixed inset-0 z-[60] flex flex-col gap-1 bg-background p-1 overflow-hidden'
-    : 'h-full w-full flex flex-col gap-1 overflow-hidden p-0 m-0';
+    ? 'fixed inset-0 z-[60] flex flex-col gap-1 bg-background p-1 overflow-hidden overscroll-none'
+    : 'h-full w-full flex flex-col gap-1 overflow-hidden overscroll-none p-0 m-0';
 
   return (
     <ChartErrorBoundary>
@@ -864,7 +865,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           <div
             ref={containerRef}
             className="w-full h-full cursor-crosshair"
-            style={{ width: '100%', height: '100%', minHeight: '300px' }}
+            style={{ width: '100%', height: '100%', minHeight: '300px', touchAction: 'none', overscrollBehavior: 'contain' }}
             onContextMenu={handleContextMenu}
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
