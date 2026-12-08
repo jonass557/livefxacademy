@@ -20,6 +20,7 @@ import FibToolbar from './FibToolbar';
 import RectToolbar from './RectToolbar';
 import LineToolbar from './LineToolbar';
 import TextToolbar from './TextToolbar';
+import { useDraggableToolbar } from './useDraggableToolbar';
 import {
   AlignLeft, AlignCenter, AlignRight, Bold,
   Slash, PenLine, MoveUpRight, Minus, SeparatorVertical, Tag,
@@ -5753,6 +5754,8 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
   const [inlineTextModalOpen, setInlineTextModalOpen] = useState(() =>
     Boolean(overlay?.name === 'text' && (!overlay?.extendData?.text || overlay?.extendData?.isNew || overlay?._editTrigger))
   );
+  const selectedBarRef = useRef(null);
+  const { handleProps: selectedHandleProps, wrapperProps: selectedWrapperProps } = useDraggableToolbar(selectedBarRef);
 
   // Style local pour l'édition et la synchronisation immédiate (lit ligne ou polygone/rect)
   const currentLineStyle = overlay?.styles?.line || {};
@@ -6027,43 +6030,19 @@ export function SelectedOverlayBar({ overlay, onDelete, onDeselect, chartRef, on
   }
 
   const isDrawing = isOverlayDrawing(overlay);
-  const [barOffset, setBarOffset] = useState({ x: 0, y: 0 });
-  const startBarDrag = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const startX = e.clientX - barOffset.x;
-    const startY = e.clientY - barOffset.y;
-    try { e.currentTarget?.setPointerCapture?.(e.pointerId); } catch (_) {}
-    const onMove = (ev) => {
-      ev.preventDefault();
-      setBarOffset({ x: ev.clientX - startX, y: ev.clientY - startY });
-    };
-    const onUp = (ev) => {
-      try { ev?.currentTarget?.releasePointerCapture?.(ev.pointerId); } catch (_) {}
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-    window.addEventListener('pointermove', onMove, { passive: false });
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-  };
 
   return (
     <div
-      data-chart-toolbar
-      onPointerDown={(e) => e.stopPropagation()}
-      style={{ transform: `translate(calc(-50% + ${barOffset.x}px), ${barOffset.y}px)` }}
-      className={`pointer-events-auto absolute top-2 left-1/2 z-40 flex flex-col items-center max-w-[calc(100vw-48px)] ${className}`}
+      ref={selectedBarRef}
+      {...selectedWrapperProps}
+      className={`pointer-events-auto absolute top-2 left-1/2 z-40 flex flex-col items-center max-w-[calc(100vw-48px)] select-none ${className}`}
     >
       {/* Barre flottante façon TradingView (déplaçable à la souris ou au doigt) */}
-      <div className="flex items-center gap-1.5 sm:gap-2 px-2 py-1.5 rounded-full bg-card/95 border border-primary/50 shadow-2xl backdrop-blur-md overflow-x-auto no-scrollbar max-w-full animate-in fade-in slide-in-from-top-2 duration-150">
+      <div className="flex items-center gap-1.5 sm:gap-2 px-2 py-1.5 rounded-full bg-card/95 border border-primary/50 shadow-2xl backdrop-blur-md cursor-grab active:cursor-grabbing overflow-x-auto no-scrollbar max-w-full animate-in fade-in slide-in-from-top-2 duration-150">
         <button
           type="button"
-          data-drag-handle
-          onPointerDown={startBarDrag}
-          style={{ touchAction: 'none' }}
-          className="flex items-center justify-center h-7 w-6 text-muted-foreground/75 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
+          {...selectedHandleProps}
+          className="flex items-center justify-center h-7 w-7 text-muted-foreground/75 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
           title={isEn ? 'Move toolbar' : 'Déplacer la barre'}
         >
           <GripVertical className="h-4 w-4" />

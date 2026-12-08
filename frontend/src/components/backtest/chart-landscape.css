@@ -41,7 +41,10 @@
 [data-chart-container] button {
   touch-action: manipulation !important;
 }
-[data-drag-handle] {
+[data-chart-container] [data-drag-handle],
+[data-chart-container] [data-drag-handle] *,
+[data-drag-handle],
+[data-drag-handle] * {
   touch-action: none !important;
 }
 

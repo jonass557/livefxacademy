@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguageStore } from '../../store/languageStore';
+import { useDraggableToolbar } from './useDraggableToolbar';
 
 const TV_COLOR_PALETTE = [
   ['#ffffff', '#e0e3eb', '#b2b5be', '#9598a1', '#787b86', '#5d606b', '#434651', '#2a2e39', '#131722', '#000000'],
@@ -109,8 +110,8 @@ export default function TextToolbar({
   const [moreSubMenu, setMoreSubMenu] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState('text'); // 'text' | 'visibility'
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const barRef = useRef(null);
+  const { handleProps, wrapperProps } = useDraggableToolbar(barRef);
 
   const [savedTemplates, setSavedTemplates] = useState(() => {
     try {
@@ -302,27 +303,6 @@ export default function TextToolbar({
     toast.info(isEn ? 'Text hidden' : 'Texte masqué');
   };
 
-  const startDrag = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const startX = e.clientX - dragOffset.x;
-    const startY = e.clientY - dragOffset.y;
-    try { e.currentTarget?.setPointerCapture?.(e.pointerId); } catch (_) {}
-    const onMove = (ev) => {
-      ev.preventDefault();
-      setDragOffset({ x: ev.clientX - startX, y: ev.clientY - startY });
-    };
-    const onUp = (ev) => {
-      try { ev?.currentTarget?.releasePointerCapture?.(ev.pointerId); } catch (_) {}
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-    window.addEventListener('pointermove', onMove, { passive: false });
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-  };
-
   const applySettingsModal = () => {
     patchOverlay({
       text,
@@ -349,17 +329,14 @@ export default function TextToolbar({
       {/* ==================== BARRE FLOTTANTE TEXT TRADINGVIEW ==================== */}
       <div
         ref={barRef}
-        style={{ transform: `translate(calc(-50% + ${dragOffset.x}px), ${dragOffset.y}px)` }}
-        className="pointer-events-auto absolute top-2 left-1/2 z-40 select-none"
-        onPointerDown={(e) => e.stopPropagation()}
+        {...wrapperProps}
+        className="pointer-events-auto absolute top-2 left-1/2 z-40 select-none max-w-[calc(100vw-48px)]"
       >
-        <div className="relative flex items-center bg-card/95 text-card-foreground border border-border rounded-xl shadow-2xl px-1.5 py-1 gap-0.5 backdrop-blur-md">
+        <div className="relative flex items-center bg-card/95 text-card-foreground border border-border rounded-xl shadow-2xl px-1.5 py-1 gap-0.5 backdrop-blur-md cursor-grab active:cursor-grabbing overflow-x-auto no-scrollbar max-w-full">
           {/* Handle */}
           <button
             type="button"
-            data-drag-handle
-            onPointerDown={startDrag}
-            style={{ touchAction: 'none' }}
+            {...handleProps}
             className="flex items-center justify-center h-8 w-7 text-muted-foreground/75 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
             title={isEn ? 'Move toolbar' : 'Déplacer la barre'}
           >
