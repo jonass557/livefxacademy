@@ -6827,11 +6827,15 @@ export function setupYAxisDrag(chart) {
           }
         };
 
-        // 3) Permettre le déplacement vertical (haut / bas) en plus de gauche / droite sans bloquer l'édition d'outils
+        // 3) Déplacement 2D libre et fluide (Haut, Bas, Gauche, Droite, Diagonal) style TradingView sur mobile, tablette et PC
         let panActive = false;
+        let panStartX = 0;
+        let panPrevX = 0;
         let panStartY = 0;
         let panInitialRange = null;
-        let wasAutoCalc = true;
+        let panWasAutoCalc = true;
+        let panPointerType = 'mouse';
+        let panPointerId = null;
 
         const onPanPointerDown = (e) => {
           if (e.button !== undefined && e.button !== 0) return;
@@ -6846,53 +6850,73 @@ export function setupYAxisDrag(chart) {
           const pane = chart.getDrawPaneById?.('candle_pane');
           const yAxis = pane?.getAxisComponent?.();
           if (!yAxis) return;
-          wasAutoCalc = Boolean(yAxis.getAutoCalcTickFlag?.());
+          panWasAutoCalc = Boolean(yAxis.getAutoCalcTickFlag?.());
           const r = yAxis.getRange?.();
           if (!r || !r.range) return;
           panActive = true;
+          panPointerType = e.pointerType || 'mouse';
+          panPointerId = e.pointerId;
+          panStartX = e.clientX;
+          panPrevX = e.clientX;
           panStartY = e.clientY;
           panInitialRange = { ...r };
         };
 
         const onPanPointerMove = (e) => {
           if (!panActive || !panInitialRange || !e.isPrimary) return;
+          if (panPointerId != null && e.pointerId !== panPointerId) return;
           if (chart._lfxIsOverlayActive) {
             panActive = false;
             return;
           }
+
           const deltaY = e.clientY - panStartY;
-          if (wasAutoCalc && Math.abs(deltaY) < 6) return;
+          const deltaXTotal = e.clientX - panStartX;
+          const dxStep = e.clientX - panPrevX;
+          panPrevX = e.clientX;
+
+          // Sur tactile : toujours gérer le pan vertical (KLineCharts ne le gère que à la souris).
+          // Sur souris : débloquer et gérer dès le premier glissement vertical si l'axe était en mode auto.
+          const shouldPanY = panPointerType !== 'mouse' || panWasAutoCalc;
+          if (!shouldPanY) return;
+          if (panWasAutoCalc && Math.abs(deltaY) < 4) return;
 
           const pane = chart.getDrawPaneById?.('candle_pane');
           const yAxis = pane?.getAxisComponent?.();
           if (!yAxis) return;
 
-          // Si KLineCharts gère déjà le pan vertical parce que autoCalc est false, ne le débloquer qu'au premier passage
-          if (wasAutoCalc) {
-            yAxis.setAutoCalcTickFlag?.(false);
-            const bounding = pane?.getBounding?.();
-            const h = bounding?.height || mainDom.clientHeight || 400;
-            const scale = (yAxis.isReverse?.() ? -deltaY : deltaY) / h;
-            const difRange = panInitialRange.range * scale;
-            const newFrom = panInitialRange.from + difRange;
-            const newTo = panInitialRange.to + difRange;
-            const newRealFrom = yAxis.convertToRealValue(newFrom);
-            const newRealTo = yAxis.convertToRealValue(newTo);
-            yAxis.setRange({
-              from: newFrom,
-              to: newTo,
-              range: newTo - newFrom,
-              realFrom: newRealFrom,
-              realTo: newRealTo,
-              realRange: newRealTo - newRealFrom,
-            });
-            chart.adjustPaneViewport?.(false, true, true, true);
+          yAxis.setAutoCalcTickFlag?.(false);
+          const bounding = pane?.getBounding?.();
+          const h = bounding?.height || mainDom.clientHeight || 400;
+          const scale = (yAxis.isReverse?.() ? -deltaY : deltaY) / h;
+          const difRange = panInitialRange.range * scale;
+          const newFrom = panInitialRange.from + difRange;
+          const newTo = panInitialRange.to + difRange;
+          const newRealFrom = yAxis.convertToRealValue(newFrom);
+          const newRealTo = yAxis.convertToRealValue(newTo);
+          yAxis.setRange({
+            from: newFrom,
+            to: newTo,
+            range: newTo - newFrom,
+            realFrom: newRealFrom,
+            realTo: newRealTo,
+            realRange: newRealTo - newRealFrom,
+          });
+
+          // Sur tactile vers le haut, KLineCharts ignore parfois le scroll horizontal ; on assure la continuité 2D diagonale
+          if (panPointerType !== 'mouse' && (-deltaY) >= Math.abs(deltaXTotal) && Math.abs(dxStep) > 0) {
+            try {
+              chart.scrollByDistance?.(dxStep);
+            } catch (_) {}
           }
+
+          chart.adjustPaneViewport?.(false, true, true, true);
         };
 
         const onPanPointerUp = () => {
           panActive = false;
           panInitialRange = null;
+          panPointerId = null;
         };
 
         mainDom.addEventListener('wheel', onMainWheel, { passive: false });
