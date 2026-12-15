@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Bookmark, Bell, Layers, Calendar, Newspaper, MessageSquare,
-  HelpCircle, X, Trash2, Eye, Sparkles, LayoutGrid,
+  HelpCircle, X, Trash2, Eye, Sparkles, LayoutGrid, ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguageStore } from '../../store/languageStore';
@@ -26,12 +26,12 @@ const TIME_RANGES = [
 export function TradingViewStatusLine({
   symbolName,
   timeframe,
-  source = '',
   currentCandle,
   digits = 5,
   pip = 0.0001,
   onBuy,
   onSell,
+  onOpenSymbolPicker,
   showBuySell = true,
   countdownText = '',
   currencyCode = 'USD',
@@ -53,11 +53,24 @@ export function TradingViewStatusLine({
   return (
     <>
       <div className="pointer-events-none absolute left-2 top-1.5 z-20 flex flex-col gap-1 max-w-[calc(100%-90px)]">
-        {/* Ligne 1 : Symbole, TF, Statut Open, OHLC */}
+        {/* Ligne 1 : Paire cliquable (sans Deriv), TF, Statut Open, OHLC */}
         <div className="pointer-events-auto inline-flex flex-wrap items-center gap-1.5 rounded-md bg-background/85 backdrop-blur-xs px-2 py-0.5 text-[11px] shadow-xs border border-border/40">
-          <span className="font-bold text-foreground">
-            {symbolName || 'EUR/USD'} · {timeframe}{source && String(source).toLowerCase() !== 'deriv' ? ` · ${source}` : ''}
-          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (typeof onOpenSymbolPicker === 'function') {
+                onOpenSymbolPicker();
+              } else {
+                window.dispatchEvent(new CustomEvent('lfx-open-symbol-picker'));
+              }
+            }}
+            title="Changer de paire ou catégorie de marché"
+            className="inline-flex items-center gap-1 font-bold text-foreground hover:text-primary hover:bg-muted/80 rounded px-1 -ml-1 py-0.5 transition-colors cursor-pointer"
+          >
+            <span>{symbolName || 'EUR/USD'} · {timeframe}</span>
+            <ChevronDown className="h-3 w-3 text-muted-foreground" />
+          </button>
           <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold text-[10px]">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             Open

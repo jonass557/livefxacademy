@@ -294,6 +294,19 @@ export default function TradingViewNavbar({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
+  useEffect(() => {
+    const onOpenPicker = () => {
+      setSwitchMenuOpen(false);
+      setTfMenuOpen(false);
+      setCandleMenuOpen(false);
+      setLayoutMenuOpen(false);
+      setMoreMenuOpen(false);
+      setSymbolModalOpen(true);
+    };
+    window.addEventListener('lfx-open-symbol-picker', onOpenPicker);
+    return () => window.removeEventListener('lfx-open-symbol-picker', onOpenPicker);
+  }, []);
+
   // Raccourci clavier Ctrl+S pour Save Layout
   useEffect(() => {
     const onKey = (e) => {
