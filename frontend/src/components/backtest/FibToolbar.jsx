@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguageStore } from '../../store/languageStore';
-import { useDraggableToolbar } from './useDraggableToolbar';
+import { useDraggableToolbar, resolveOverlayBarIndex } from './useDraggableToolbar';
 
 const TV_COLOR_PALETTE = [
   ['#ffffff', '#e0e3eb', '#b2b5be', '#9598a1', '#787b86', '#5d606b', '#434651', '#2a2e39', '#131722', '#000000'],
@@ -115,10 +115,12 @@ export default function FibToolbar({
   const [logScale, setLogScale] = useState(Boolean(ext.logScale));
 
   // États Coordinates
+  const initDataList = chartRef?.current?.getDataList?.() || [];
   const [p1Price, setP1Price] = useState(overlay?.points?.[0]?.value ?? 0);
   const [p2Price, setP2Price] = useState(overlay?.points?.[1]?.value ?? 0);
-  const [p1Bar, setP1Bar] = useState(overlay?.points?.[0]?.dataIndex ?? 0);
-  const [p2Bar, setP2Bar] = useState(overlay?.points?.[1]?.dataIndex ?? 0);
+  const [p1Bar, setP1Bar] = useState(() => resolveOverlayBarIndex(overlay?.points?.[0], initDataList));
+  const [p2Bar, setP2Bar] = useState(() => resolveOverlayBarIndex(overlay?.points?.[1], initDataList));
+  const coordsDirtyRef = useRef(false);
 
   // États Visibility & Lock
   const [visibility, setVisibility] = useState(ext.visibility || DEFAULT_VISIBILITY);
@@ -147,13 +149,15 @@ export default function FibToolbar({
     setLabelsAlignV(e.labelsAlignV || 'Middle');
     setFontSize(Number(e.fontSize) || 12);
     setLogScale(Boolean(e.logScale));
+    const dList = chartRef?.current?.getDataList?.() || [];
     setP1Price(overlay.points?.[0]?.value ?? 0);
     setP2Price(overlay.points?.[1]?.value ?? 0);
-    setP1Bar(overlay.points?.[0]?.dataIndex ?? 0);
-    setP2Bar(overlay.points?.[1]?.dataIndex ?? 0);
+    setP1Bar(resolveOverlayBarIndex(overlay.points?.[0], dList));
+    setP2Bar(resolveOverlayBarIndex(overlay.points?.[1], dList));
+    coordsDirtyRef.current = false;
     setVisibility(e.visibility || DEFAULT_VISIBILITY);
     setIsLocked(Boolean(overlay.lock));
-  }, [overlay?.id]);
+  }, [overlay?.id, settingsOpen]);
 
   useEffect(() => {
     const onDocDown = (e) => {
@@ -308,13 +312,16 @@ export default function FibToolbar({
   };
 
   const applySettingsModal = () => {
-    const dataList = chartRef?.current?.getDataList?.() || [];
-    const pt0Bar = dataList[Number(p1Bar)];
-    const pt1Bar = dataList[Number(p2Bar)];
-    const nextPoints = [
-      { ...(overlay.points?.[0] || {}), value: Number(p1Price), ...(pt0Bar ? { timestamp: pt0Bar.timestamp, dataIndex: Number(p1Bar) } : {}) },
-      { ...(overlay.points?.[1] || {}), value: Number(p2Price), ...(pt1Bar ? { timestamp: pt1Bar.timestamp, dataIndex: Number(p2Bar) } : {}) },
-    ];
+    let nextPoints = null;
+    if (coordsDirtyRef.current) {
+      const dataList = chartRef?.current?.getDataList?.() || [];
+      const pt0Bar = dataList[Number(p1Bar)];
+      const pt1Bar = dataList[Number(p2Bar)];
+      nextPoints = [
+        { ...(overlay.points?.[0] || {}), value: Number(p1Price), ...(pt0Bar ? { timestamp: pt0Bar.timestamp, dataIndex: Number(p1Bar) } : {}) },
+        { ...(overlay.points?.[1] || {}), value: Number(p2Price), ...(pt1Bar ? { timestamp: pt1Bar.timestamp, dataIndex: Number(p2Bar) } : {}) },
+      ];
+    }
     patchOverlay(
       {
         lineWidth, useOneColor, lineColor, showTrendLine, trendLineColor, trendLineStyle,
@@ -323,6 +330,7 @@ export default function FibToolbar({
       },
       nextPoints
     );
+    coordsDirtyRef.current = false;
     setSettingsOpen(false);
     toast.success(isEn ? 'Fib retracement updated' : 'Fibonacci mis à jour');
   };
@@ -832,13 +840,13 @@ export default function FibToolbar({
                 <div className="space-y-3">
                   <div className="grid grid-cols-[120px_1fr_90px] items-center gap-2">
                     <span className="text-muted-foreground">#1 (price, bar)</span>
-                    <input type="number" step="any" value={p1Price} onChange={(e) => setP1Price(e.target.value)} className="h-8 px-2.5 rounded-lg border border-border bg-background font-mono" />
-                    <input type="number" value={p1Bar} onChange={(e) => setP1Bar(e.target.value)} className="h-8 px-2.5 rounded-lg border border-border bg-background font-mono" />
+                    <input type="number" step="any" value={p1Price} onChange={(e) => { coordsDirtyRef.current = true; setP1Price(e.target.value); }} className="h-8 px-2.5 rounded-lg border border-border bg-background font-mono" />
+                    <input type="number" value={p1Bar} onChange={(e) => { coordsDirtyRef.current = true; setP1Bar(e.target.value); }} className="h-8 px-2.5 rounded-lg border border-border bg-background font-mono" />
                   </div>
                   <div className="grid grid-cols-[120px_1fr_90px] items-center gap-2">
                     <span className="text-muted-foreground">#2 (price, bar)</span>
-                    <input type="number" step="any" value={p2Price} onChange={(e) => setP2Price(e.target.value)} className="h-8 px-2.5 rounded-lg border border-border bg-background font-mono" />
-                    <input type="number" value={p2Bar} onChange={(e) => setP2Bar(e.target.value)} className="h-8 px-2.5 rounded-lg border border-border bg-background font-mono" />
+                    <input type="number" step="any" value={p2Price} onChange={(e) => { coordsDirtyRef.current = true; setP2Price(e.target.value); }} className="h-8 px-2.5 rounded-lg border border-border bg-background font-mono" />
+                    <input type="number" value={p2Bar} onChange={(e) => { coordsDirtyRef.current = true; setP2Bar(e.target.value); }} className="h-8 px-2.5 rounded-lg border border-border bg-background font-mono" />
                   </div>
                 </div>
               )}

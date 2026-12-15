@@ -26,7 +26,7 @@ const TIME_RANGES = [
 export function TradingViewStatusLine({
   symbolName,
   timeframe,
-  source = 'Deriv',
+  source = '',
   currentCandle,
   digits = 5,
   pip = 0.0001,
@@ -53,10 +53,10 @@ export function TradingViewStatusLine({
   return (
     <>
       <div className="pointer-events-none absolute left-2 top-1.5 z-20 flex flex-col gap-1 max-w-[calc(100%-90px)]">
-        {/* Ligne 1 : Symbole, TF, Source, Statut Open, OHLC */}
+        {/* Ligne 1 : Symbole, TF, Statut Open, OHLC */}
         <div className="pointer-events-auto inline-flex flex-wrap items-center gap-1.5 rounded-md bg-background/85 backdrop-blur-xs px-2 py-0.5 text-[11px] shadow-xs border border-border/40">
           <span className="font-bold text-foreground">
-            {symbolName || 'EUR/USD'} · {timeframe} · {source}
+            {symbolName || 'EUR/USD'} · {timeframe}{source && String(source).toLowerCase() !== 'deriv' ? ` · ${source}` : ''}
           </span>
           <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold text-[10px]">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -246,14 +246,16 @@ export function TradingViewRightBar({
                 <p className="text-muted-foreground text-center py-4">{isEn ? 'No symbols' : 'Aucun symbole'}</p>
               ) : (
                 symbols.map((s) => {
-                  const short = String(s.name || s.symbol).replace(/\s*\/\s*/g, '').replace(/^frx/i, '').toUpperCase();
+                  const short = String(s.name || s.symbol).replace(/\s*\/\s*/g, '').replace(/^frx/i, '').replace(/^cry/i, '').toUpperCase();
+                  const normKey = (v) => String(v || '').replace(/^(frx|cry)/i, '').replace(/[\/\s_-]/g, '').toUpperCase();
+                  const isActive = normKey(s.symbol) === normKey(symbol);
                   return (
                     <button
                       key={s.symbol}
                       type="button"
                       onClick={() => onSelectSymbol?.(s.symbol)}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors ${
-                        s.symbol === symbol ? 'bg-primary/15 text-primary font-bold' : 'hover:bg-muted'
+                        isActive ? 'bg-primary/15 text-primary font-bold' : 'hover:bg-muted'
                       }`}
                     >
                       <span>{short}</span>

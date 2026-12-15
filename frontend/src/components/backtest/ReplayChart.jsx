@@ -1545,7 +1545,7 @@ export default function ReplayChart({
             initialBalance,
             dateText: cur?.time ? fmtDateLong(cur.time) : null,
           }}
-          className="pl-[64px] sm:pl-20"
+          className="pl-28 sm:pl-32"
           replayControls={
             <>
               {/* ========== MOBILE & TABLETTE (< lg) : UN SEUL BOUTON DANS L'ENTÊTE POUR TOUT DÉROULER ========== */}
@@ -2059,7 +2059,6 @@ export default function ReplayChart({
           <TradingViewStatusLine
             symbolName={symbolName}
             timeframe={timeframe}
-            source="Deriv"
             currentCandle={cur}
             digits={digits}
             pip={pip}

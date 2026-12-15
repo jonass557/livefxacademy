@@ -61,6 +61,9 @@ const DERIV_TO_YAHOO_SYMBOL = {
   OTC_FCHI: '^FCHI',
   cryBTCUSD: 'BTC-USD',
   cryETHUSD: 'ETH-USD',
+  crySOLUSD: 'SOL-USD',
+  cryXRPUSD: 'XRP-USD',
+  cryLTCUSD: 'LTC-USD',
 }
 
 // Marchés exposés, groupés par catégorie (pip = taille d'un point).
@@ -111,6 +114,9 @@ const SYMBOLS = [
   // --- Crypto ---
   { symbol: 'cryBTCUSD', name: 'Bitcoin (BTC/USD)', pip: 1, category: 'crypto' },
   { symbol: 'cryETHUSD', name: 'Ethereum (ETH/USD)', pip: 0.1, category: 'crypto' },
+  { symbol: 'crySOLUSD', name: 'Solana (SOL/USD)', pip: 0.01, category: 'crypto' },
+  { symbol: 'cryXRPUSD', name: 'Ripple (XRP/USD)', pip: 0.001, category: 'crypto' },
+  { symbol: 'cryLTCUSD', name: 'Litecoin (LTC/USD)', pip: 0.01, category: 'crypto' },
   // --- Synthétiques (Deriv Synthetic Indices) ---
   { symbol: 'R_10', name: 'Volatility 10 Index', pip: 0.001, category: 'synthetic' },
   { symbol: 'R_25', name: 'Volatility 25 Index', pip: 0.001, category: 'synthetic' },
@@ -132,9 +138,48 @@ const SYMBOLS = [
   { symbol: 'JD100', name: 'Jump 100 Index', pip: 0.01, category: 'synthetic' },
 ]
 
+const SYMBOL_ALIAS_MAP = {
+  SPX: 'OTC_SPC', SPX500: 'OTC_SPC', US500: 'OTC_SPC',
+  DJI: 'OTC_DJI', US30: 'OTC_DJI',
+  NDQ: 'OTC_NDX', NAS100: 'OTC_NDX', US100: 'OTC_NDX',
+  UK100: 'OTC_FTSE', FTSE100: 'OTC_FTSE',
+  DE40: 'OTC_GDAXI', DAX40: 'OTC_GDAXI', GER40: 'OTC_GDAXI',
+  JP225: 'OTC_N225', NI225: 'OTC_N225',
+  FR40: 'OTC_FCHI', CAC40: 'OTC_FCHI',
+  BTCUSD: 'cryBTCUSD', BTCUSDT: 'cryBTCUSD',
+  ETHUSD: 'cryETHUSD', ETHUSDT: 'cryETHUSD',
+  SOLUSD: 'crySOLUSD', SOLUSDT: 'crySOLUSD',
+  XRPUSD: 'cryXRPUSD', XRPUSDT: 'cryXRPUSD',
+  LTCUSD: 'cryLTCUSD', LTCUSDT: 'cryLTCUSD',
+}
+
+function resolveDerivSymbol(symbol) {
+  if (!symbol) return symbol
+  const exact = SYMBOLS.find((s) => s.symbol === symbol)
+  if (exact) return exact.symbol
+  const raw = String(symbol).trim()
+  const upperClean = raw.replace(/[\/\s-]/g, '').toUpperCase()
+  if (SYMBOL_ALIAS_MAP[upperClean]) return SYMBOL_ALIAS_MAP[upperClean]
+  const ci = SYMBOLS.find((s) => s.symbol.toUpperCase() === upperClean)
+  if (ci) return ci.symbol
+  const withoutPrefix = upperClean.replace(/^FRX/, '').replace(/^CRY/, '')
+  if (SYMBOL_ALIAS_MAP[withoutPrefix]) return SYMBOL_ALIAS_MAP[withoutPrefix]
+  const frxMatch = SYMBOLS.find((s) => s.symbol.toUpperCase() === `FRX${withoutPrefix}`)
+  if (frxMatch) return frxMatch.symbol
+  const cryMatch = SYMBOLS.find((s) => s.symbol.toUpperCase() === `CRY${withoutPrefix}`)
+  if (cryMatch) return cryMatch.symbol
+  if (/^(EUR|GBP|USD|JPY|CHF|CAD|AUD|NZD){2}$/.test(withoutPrefix) || /^X(AU|AG|PT|PD)USD$/.test(withoutPrefix)) {
+    return `frx${withoutPrefix}`
+  }
+  return raw
+}
+
 function listSymbols() { return SYMBOLS }
 function listTimeframes() { return TIMEFRAMES }
-function getSymbolMeta(symbol) { return SYMBOLS.find((s) => s.symbol === symbol) || null }
+function getSymbolMeta(symbol) {
+  const resolved = resolveDerivSymbol(symbol)
+  return SYMBOLS.find((s) => s.symbol === resolved) || null
+}
 
 // Tente une connexion WS sur l'URL donnée.
 function connectSocket(url, job) {
@@ -335,7 +380,8 @@ function generateFallbackCandles({ symbol, granularity, startEpoch, endEpoch, co
 
 // Récupère les bougies OHLC avec cache mémoire, secours Yahoo Finance et génération de secours ultra-robuste.
 async function fetchCandles({ symbol, granularity, start, end, count }) {
-  const meta = getSymbolMeta(symbol) || { symbol, name: symbol, pip: 0.0001, category: 'forex' };
+  const resolvedSymbol = resolveDerivSymbol(symbol) || symbol
+  const meta = getSymbolMeta(resolvedSymbol) || { symbol: resolvedSymbol, name: resolvedSymbol, pip: 0.0001, category: 'forex' };
   const endEpoch = (end && !isNaN(end)) ? Math.floor(end) : Math.floor(Date.now() / 1000);
   let startEpoch = (start && !isNaN(start)) ? Math.floor(start) : null;
   const targetCount = count || (startEpoch != null ? MAX_CANDLES : 300);
@@ -348,7 +394,7 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
   }
 
   // 1. Vérification du cache mémoire (retour en 0 ms si valide)
-  const cacheKey = `${symbol}:${granularity}:${startEpoch || 'latest'}:${endEpoch}:${targetCount}`;
+  const cacheKey = `${resolvedSymbol}:${granularity}:${startEpoch || 'latest'}:${endEpoch}:${targetCount}`;
   const cached = candleCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt && cached.candles?.length > 0) {
     return cached.candles;
@@ -364,7 +410,7 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
 
   try {
     candles = await fetchFromDerivWS({
-      symbol,
+      symbol: resolvedSymbol,
       granularity: derivGranularity,
       startEpoch,
       endEpoch,
@@ -375,12 +421,12 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
     }
   } catch (err) {
     errorDeriv = err;
-    console.warn(`[derivProvider] Deriv indisponible (${err.message}) pour ${symbol}. Tentative de secours...`);
+    console.warn(`[derivProvider] Deriv indisponible (${err.message}) pour ${resolvedSymbol}. Tentative de secours...`);
   }
 
   // 3. Secours automatique sur Yahoo Finance si Deriv a échoué ou n'a renvoyé aucune donnée
   if (!candles || candles.length === 0) {
-    const yahooSymbol = DERIV_TO_YAHOO_SYMBOL[symbol];
+    const yahooSymbol = DERIV_TO_YAHOO_SYMBOL[resolvedSymbol];
     if (yahooSymbol) {
       try {
         const yahoo = require('./yahooProvider');
@@ -391,21 +437,21 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
           if (candles.length > targetCount) candles = candles.slice(candles.length - targetCount);
         }
       } catch (yahooErr) {
-        console.warn(`[derivProvider] Fallback Yahoo a échoué pour ${symbol} : ${yahooErr.message}`);
+        console.warn(`[derivProvider] Fallback Yahoo a échoué pour ${resolvedSymbol} : ${yahooErr.message}`);
       }
     }
   }
 
   // 4. Si Deriv et Yahoo sont indisponibles, utiliser le cache périmé s'il existe
   if ((!candles || candles.length === 0) && cached && cached.candles?.length > 0) {
-    console.log(`[derivProvider] Utilisation des bougies en cache (stale) pour ${symbol}`);
+    console.log(`[derivProvider] Utilisation des bougies en cache (stale) pour ${resolvedSymbol}`);
     return cached.candles;
   }
 
   // 5. Ultime secours : générateur de bougies déterministe pour ne JAMAIS bloquer l'affichage
   if (!candles || candles.length === 0) {
-    console.log(`[derivProvider] Génération de secours déterministe pour ${symbol}`);
-    candles = generateFallbackCandles({ symbol, granularity, startEpoch, endEpoch, count: targetCount });
+    console.log(`[derivProvider] Génération de secours déterministe pour ${resolvedSymbol}`);
+    candles = generateFallbackCandles({ symbol: resolvedSymbol, granularity, startEpoch, endEpoch, count: targetCount });
   }
 
   // Mise en cache mémoire (limite à 300 entrées pour la RAM)

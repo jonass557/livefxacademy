@@ -211,7 +211,7 @@ export default function TradingViewNavbar({
   const { language } = useLanguageStore();
   const isEn = language === 'en';
 
-  const [selectedSource, setSelectedSource] = useState('Deriv');
+  const [selectedSource, setSelectedSource] = useState('');
   const [chartTypeKey, setChartTypeKey] = useState('candle_solid');
   const [tvSettings, setTvSettings] = useState(() => externalTvSettings || getStoredTvSettings());
 
@@ -607,15 +607,28 @@ export default function TradingViewNavbar({
     { symbol: 'JD100', name: 'Jump 100 Index', category: 'SYNTHETIC' },
   ];
 
+  const canonicalMarketKey = (sym) => {
+    const clean = String(sym || '').replace(/[\/\s_-]/g, '').toUpperCase().replace(/^(FRX|CRY)/, '');
+    if (clean === 'OTCSPC' || clean === 'SPX500' || clean === 'SPX') return 'US500';
+    if (clean === 'OTCNDX' || clean === 'NAS100' || clean === 'NDQ') return 'US100';
+    if (clean === 'OTCDJI' || clean === 'DJI') return 'US30';
+    if (clean === 'BTCUSDT') return 'BTCUSD';
+    if (clean === 'ETHUSDT') return 'ETHUSD';
+    if (clean === 'SOLUSDT') return 'SOLUSD';
+    if (clean === 'XRPUSDT') return 'XRPUSD';
+    if (clean === 'LTCUSDT') return 'LTCUSD';
+    return clean;
+  };
+
   const normalizedSymbols = useMemo(() => {
     const map = new Map();
     const addItem = (s) => {
       if (!s?.symbol) return;
-      const key = String(s.symbol).replace(/^frx/i, '').replace(/[\/\s_-]/g, '').toUpperCase();
+      const key = canonicalMarketKey(s.symbol);
       if (map.has(key)) return;
       map.set(key, {
         symbol: s.symbol,
-        short: String(s.name || s.symbol).replace(/\s*\/\s*/g, '').replace(/^frx/i, '').replace(/^cry/i, '').toUpperCase(),
+        short: String(s.symbol).replace(/^(frx|cry)/i, '').replace(/[\/\s_-]/g, '').toUpperCase().replace(/^OTCSPC$/, 'US500').replace(/^OTCNDX$/, 'US100').replace(/^OTCDJI$/, 'US30').replace(/USDT$/, 'USD'),
         name: s.name || s.symbol,
         category: normalizeCategory(s.category, s.symbol),
       });
@@ -1265,13 +1278,47 @@ export default function TradingViewNavbar({
                 className="ml-auto h-7 rounded-full border bg-background px-2.5 text-xs font-medium"
               >
                 <option value="All sources">All sources</option>
-                <option value="Deriv">Deriv</option>
                 {SYMBOL_PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
               </select>
             </div>
 
             <div className="max-h-[60vh] overflow-y-auto divide-y divide-border/40">
-              {/* Même paire proposée par différents fournisseurs comme sur TradingView */}
+              {/* Tous les marchés disponibles en premier pour ouverture immédiate */}
+              <div className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/30">
+                {isEn ? 'All Markets' : 'Tous les marchés'}
+              </div>
+              {normalizedSymbols
+                .filter((s) => {
+                  if (symbolCatFilter !== 'ALL' && s.category !== symbolCatFilter) return false;
+                  if (!symbolQuery.trim()) return true;
+                  const q = symbolQuery.toLowerCase();
+                  return s.short.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.symbol.toLowerCase().includes(q);
+                })
+                .map((s) => {
+                  const isActive = canonicalMarketKey(s.symbol) === canonicalMarketKey(symbol);
+                  return (
+                    <button
+                      key={s.symbol}
+                      type="button"
+                      onClick={() => {
+                        onSelectSymbol?.(s.symbol);
+                        setSymbolModalOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/60 text-left transition-colors cursor-pointer ${
+                        isActive ? 'bg-primary/10' : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-xs font-bold text-foreground">{s.short}</span>
+                        <span className="text-[11px] text-muted-foreground">{s.name}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-semibold">{s.category}</span>
+                      </div>
+                      {selectedSource && <span className="text-xs text-muted-foreground">{selectedSource}</span>}
+                    </button>
+                  );
+                })}
+
+              {/* Fournisseurs pour la paire courante */}
               {(symbolCatFilter === 'ALL' && (symbolQuery.trim() === '' || shortSymbol.includes(symbolQuery.toUpperCase()))) && (
                 <>
                   <div className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/30">
@@ -1286,7 +1333,7 @@ export default function TradingViewNavbar({
                         setSymbolModalOpen(false);
                         toast.success(`${shortSymbol} (${prov.label})`);
                       }}
-                      className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/60 text-left transition-colors"
+                      className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/60 text-left transition-colors cursor-pointer"
                     >
                       <div>
                         <div className="text-xs font-bold text-primary">{shortSymbol}</div>
@@ -1302,38 +1349,6 @@ export default function TradingViewNavbar({
                   ))}
                 </>
               )}
-
-              {/* Autres paires / instruments disponibles */}
-              <div className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/30">
-                {isEn ? 'All Markets' : 'Tous les marchés'}
-              </div>
-              {normalizedSymbols
-                .filter((s) => {
-                  if (symbolCatFilter !== 'ALL' && s.category !== symbolCatFilter) return false;
-                  if (!symbolQuery.trim()) return true;
-                  const q = symbolQuery.toLowerCase();
-                  return s.short.toLowerCase().includes(q) || s.name.toLowerCase().includes(q);
-                })
-                .map((s) => (
-                  <button
-                    key={s.symbol}
-                    type="button"
-                    onClick={() => {
-                      onSelectSymbol?.(s.symbol);
-                      setSymbolModalOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/60 text-left transition-colors ${
-                      s.symbol === symbol ? 'bg-primary/10' : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs font-bold text-foreground">{s.short}</span>
-                      <span className="text-[11px] text-muted-foreground">{s.name}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-semibold">{s.category}</span>
-                    </div>
-                    <span className="text-xs text-muted-foreground">{selectedSource}</span>
-                  </button>
-                ))}
             </div>
           </div>
         </div>
@@ -1367,16 +1382,19 @@ export default function TradingViewNavbar({
                     key={item.short}
                     type="button"
                     onClick={() => {
-                      const match = normalizedSymbols.find((n) => n.short === item.short || n.symbol === item.symbol);
+                      const match = normalizedSymbols.find((n) => n.short === item.short || canonicalMarketKey(n.symbol) === canonicalMarketKey(item.symbol));
                       if (match) {
                         onSelectSymbol?.(match.symbol);
                         toast.success(`${isEn ? 'Switched to' : 'Symbole sélectionné :'} ${match.short}`);
+                      } else if (item.symbol) {
+                        onSelectSymbol?.(item.symbol);
+                        toast.success(`${isEn ? 'Switched to' : 'Symbole sélectionné :'} ${item.short}`);
                       } else {
                         toast.info(`${item.short} (${item.source || 'Market'})`);
                       }
                       setCompareModalOpen(false);
                     }}
-                    className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/60 text-left transition-colors"
+                    className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/60 text-left transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
                       <span className="h-7 w-7 rounded-full bg-primary/15 text-primary font-bold text-[10px] flex items-center justify-center">
@@ -1390,7 +1408,7 @@ export default function TradingViewNavbar({
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-semibold text-muted-foreground">{item.source || 'Deriv'}</span>
+                    <span className="text-xs font-semibold text-muted-foreground">{item.source && item.source !== 'Deriv' ? item.source : item.category}</span>
                   </button>
                 ))}
             </div>
@@ -1783,6 +1801,28 @@ export default function TradingViewNavbar({
                       <div className="flex items-center gap-2">
                         <input type="color" value={draftColors.upWickColor} onChange={(e) => setDraftColors({ ...draftColors, upWickColor: e.target.value })} className="h-7 w-7 rounded border cursor-pointer" />
                         <input type="color" value={draftColors.downWickColor} onChange={(e) => setDraftColors({ ...draftColors, downWickColor: e.target.value })} className="h-7 w-7 rounded border cursor-pointer" />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between max-w-xs">
+                      <span>{isEn ? 'Price line' : 'Ligne des prix'}</span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={/^#[0-9a-f]{6}$/i.test(draftColors.priceLineColor || '') ? draftColors.priceLineColor : '#2962ff'}
+                          onChange={(e) => setDraftColors({ ...draftColors, priceLineColor: e.target.value })}
+                          className="h-7 w-7 rounded border cursor-pointer"
+                          title={isEn ? 'Price line color' : 'Couleur de la ligne des prix'}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setDraftColors({ ...draftColors, priceLineColor: '' })}
+                          className={`px-2 h-7 rounded border text-[11px] font-medium cursor-pointer transition-colors ${
+                            !draftColors.priceLineColor ? 'bg-foreground text-background border-foreground' : 'hover:bg-muted text-muted-foreground'
+                          }`}
+                          title={isEn ? 'Follow candle colors (auto contrast)' : 'Suivre les bougies (contraste auto)'}
+                        >
+                          Auto
+                        </button>
                       </div>
                     </div>
 

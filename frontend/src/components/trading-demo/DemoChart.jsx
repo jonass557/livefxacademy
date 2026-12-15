@@ -831,7 +831,6 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             <TradingViewStatusLine
               symbolName={symbolName || symbol}
               timeframe={timeframe}
-              source="Deriv"
               currentCandle={lastRef.current}
               digits={digits}
               onBuy={() => onOpenTrade?.()}

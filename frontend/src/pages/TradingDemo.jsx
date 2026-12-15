@@ -14,6 +14,49 @@ import OrderTicket from '../components/trading-demo/OrderTicket';
 import { PositionsPanel, OrdersPanel, HistoryPanel, CloseDialog, EditStopsDialog } from '../components/trading-demo/Panels';
 import { useLanguageStore } from '../store/languageStore';
 
+const SYMBOL_ALIASES_DEMO = {
+  OTCSPC: 'US500', SPX: 'US500', SPX500: 'US500',
+  OTCNDX: 'US100', NDQ: 'US100', NAS100: 'US100',
+  OTCDJI: 'US30', DJI: 'US30',
+  BTCUSDT: 'BTCUSD', ETHUSDT: 'ETHUSD', SOLUSDT: 'SOLUSD', XRPUSDT: 'XRPUSD', LTCUSDT: 'LTCUSD',
+};
+
+function canonicalDemoKey(sym) {
+  const raw = String(sym || '').trim().toUpperCase().replace(/[\/\s_-]/g, '');
+  const stripped = raw.replace(/^(FRX|CRY)/, '');
+  return SYMBOL_ALIASES_DEMO[raw] || SYMBOL_ALIASES_DEMO[stripped] || stripped;
+}
+
+function findMatchingInstrument(list, targetSym) {
+  if (!Array.isArray(list) || !targetSym) return null;
+  const exact = list.find((i) => i.symbol === targetSym);
+  if (exact) return exact;
+  const targetKey = canonicalDemoKey(targetSym);
+  return list.find((i) => canonicalDemoKey(i.symbol) === targetKey) || null;
+}
+
+function buildFallbackInstrument(targetSym) {
+  const clean = canonicalDemoKey(targetSym) || 'EURUSD';
+  const isJpy = clean.includes('JPY');
+  const isMetal = /^X(AU|AG|PT|PD)/.test(clean);
+  const isCrypto = /^(BTC|ETH|SOL|XRP|LTC|BNB)/.test(clean);
+  const isIndex = /^(US500|US100|US30|OTC|UK100|DE40|FR40|JP225)/.test(clean);
+  const isForex = /^(EUR|GBP|USD|JPY|CHF|CAD|AUD|NZD){2}$/.test(clean);
+  const displayName = isForex ? `${clean.slice(0, 3)} / ${clean.slice(3)}` : clean;
+  return {
+    symbol: targetSym,
+    name: displayName,
+    category: isForex ? 'FOREX' : isMetal ? 'METALS' : isCrypto ? 'CRYPTO' : isIndex ? 'INDICES' : 'SYNTHETIC',
+    digits: isJpy ? 3 : isForex ? 5 : 2,
+    pip_size: isJpy ? 0.01 : isForex ? 0.0001 : 0.1,
+    contract_size: isForex ? 100000 : 1,
+    leverage: 100,
+    min_lot: 0.01,
+    max_lot: 100,
+    lot_step: 0.01,
+  };
+}
+
 const REFRESH_MS = 3500;
 const TABS = [
   { key: 'chart', label: 'Graphique', Icon: LineChart },
@@ -72,11 +115,14 @@ export default function TradingDemo() {
     }
   }, [quotes]);
 
-  const selectedInstrument = useMemo(
-    () => instruments.find((i) => i.symbol === selected) || DEFAULT_DEMO_INSTRUMENTS.find((i) => i.symbol === selected) || DEFAULT_DEMO_INSTRUMENTS[0],
-    [instruments, selected]
-  );
-  const selectedQuote = quotes[selected] || null;
+  const selectedInstrument = useMemo(() => {
+    const fromInst = findMatchingInstrument(instruments, selected);
+    if (fromInst) return fromInst;
+    const fromDefaults = findMatchingInstrument(DEFAULT_DEMO_INSTRUMENTS, selected);
+    if (fromDefaults) return fromDefaults;
+    return selected ? buildFallbackInstrument(selected) : DEFAULT_DEMO_INSTRUMENTS[0];
+  }, [instruments, selected]);
+  const selectedQuote = quotes[selectedInstrument?.symbol] || quotes[selected] || null;
 
   // Chargements initiaux (résilients : chaque appel a un fallback indépendant).
   const loadStatic = async () => {
@@ -120,17 +166,22 @@ export default function TradingDemo() {
   };
   const resetAccount = async () => { try { const r = await demoApi.reset(); setAccount(r.account); await refresh(); await loadHistory(); toast.success('Compte démo réinitialisé'); } catch (e) { toast.error('Échec'); } };
 
+  const handleSelectSymbol = (rawSym) => {
+    const matched = findMatchingInstrument(instruments, rawSym) || findMatchingInstrument(DEFAULT_DEMO_INSTRUMENTS, rawSym);
+    setSelected(matched ? matched.symbol : rawSym);
+  };
+
   const watchlistEl = (
     <Watchlist instruments={instruments} quotes={quotes} refs={refsBaseline.current}
-      selected={selected} onSelect={(s) => { setSelected(s); setActiveTab('chart'); }}
+      selected={selected} onSelect={(s) => { handleSelectSymbol(s); setActiveTab('chart'); }}
       favorites={favorites} onToggleFav={toggleFav} cat={cat} onCat={setCat} />
   );
   const chartEl = (
     <DemoChart
-      symbol={selected}
+      symbol={selectedInstrument?.symbol || selected}
       symbolName={selectedInstrument?.name}
       symbols={instruments}
-      onSelectSymbol={(s) => setSelected(s)}
+      onSelectSymbol={handleSelectSymbol}
       timeframe={timeframe}
       onSelectTimeframe={setTimeframe}
       liveQuote={selectedQuote}

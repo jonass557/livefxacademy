@@ -150,17 +150,26 @@ exports.getCandles = async (req, res) => {
     if (!symbol) return res.status(400).json({ message: 'symbol requis' });
 
     const rawSym = String(symbol || '').trim();
-    const cleanSym = rawSym.replace(/[\/\s_-]/g, '').toUpperCase();
+    const aliasNormalized = rawSym
+      .replace(/^OTC_SPC$/i, 'SPX500')
+      .replace(/^OTC_NDX$/i, 'NAS100')
+      .replace(/^OTC_DJI$/i, 'US30')
+      .replace(/^US500$/i, 'SPX500')
+      .replace(/^US100$/i, 'NAS100');
+    const cleanSym = aliasNormalized.replace(/^(frx|cry)/i, '').replace(/[\/\s_-]/g, '').toUpperCase();
+    const cryptoOrRaw = rawSym.replace(/^(frx|cry)/i, '').toUpperCase();
 
     let instrument = await Instrument.findOne({
       $or: [
         { symbol: rawSym },
         { symbol: cleanSym },
         { symbol: new RegExp(`^${cleanSym}$`, 'i') },
+        { symbol: `${cleanSym}T` },
         { name: rawSym },
         { provider_symbol: rawSym },
         { provider_symbol: cleanSym },
-        { provider_symbol: `frx${cleanSym}` }
+        { provider_symbol: `frx${cleanSym}` },
+        { provider_symbol: `cry${cleanSym}` }
       ],
       enabled: true
     });
@@ -171,19 +180,32 @@ exports.getCandles = async (req, res) => {
           { symbol: rawSym },
           { symbol: cleanSym },
           { symbol: new RegExp(`^${cleanSym}$`, 'i') },
+          { symbol: `${cleanSym}T` },
+          { provider_symbol: rawSym },
           { provider_symbol: cleanSym },
-          { provider_symbol: `frx${cleanSym}` }
+          { provider_symbol: `frx${cleanSym}` },
+          { provider_symbol: `cry${cleanSym}` }
         ]
       });
     }
 
     if (!instrument) {
-      // Instrument virtuel pour assurer l'affichage fluide du graphique sans bloquer l'utilisateur
+      const isSynth = /^(R_|1HZ|BOOM|CRASH|STPRNG|JD)/i.test(rawSym);
+      const isIndex = /^(OTC_|US500|US100|US30|SPX|NAS|NDX|DJI|UK100|DE40|FR40|JP225)/i.test(rawSym);
+      const isCrypto = /^cry/i.test(rawSym) || /^(BTC|ETH|SOL|XRP|LTC)USD(T)?$/i.test(cleanSym);
+      const derivProvider = require('../utils/marketData/derivProvider');
+      const fallbackPs = isSynth
+        ? rawSym
+        : isIndex
+          ? (rawSym.startsWith('OTC_') ? rawSym : (cleanSym.includes('500') ? 'OTC_SPC' : cleanSym.includes('100') ? 'OTC_NDX' : cleanSym.includes('30') ? 'OTC_DJI' : rawSym))
+          : isCrypto
+            ? `cry${cleanSym.replace(/USDT$/, 'USD')}`
+            : `frx${cleanSym}`;
       instrument = {
-        symbol: cleanSym,
-        name: rawSym,
+        symbol: isSynth ? cryptoOrRaw : cleanSym,
+        name: rawSym.replace(/^(frx|cry)/i, ''),
         provider: 'deriv',
-        provider_symbol: `frx${cleanSym}`
+        provider_symbol: derivProvider.getSymbolMeta?.(rawSym)?.symbol || fallbackPs,
       };
     }
 

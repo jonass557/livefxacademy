@@ -153,3 +153,27 @@ export function useDraggableToolbar(barRef) {
 
   return { dragOffset, handleProps, wrapperProps, startDrag: startHandleDrag };
 }
+
+/**
+ * Résout l'index de bougie réel d'un point d'overlay sans jamais retomber par défaut
+ * sur la bougie #0 (ce qui étirerait l'outil à l'infini vers la gauche lors d'une mise à jour texte).
+ */
+export function resolveOverlayBarIndex(pt, dataList) {
+  if (pt?.dataIndex != null && Number.isFinite(Number(pt.dataIndex)) && dataList?.[Number(pt.dataIndex)]) {
+    return Number(pt.dataIndex);
+  }
+  const ts = Number(pt?.timestamp);
+  if (Number.isFinite(ts) && Array.isArray(dataList) && dataList.length > 0) {
+    let bestIdx = 0;
+    let bestDiff = Math.abs((dataList[0]?.timestamp || 0) - ts);
+    for (let i = 1; i < dataList.length; i++) {
+      const diff = Math.abs((dataList[i]?.timestamp || 0) - ts);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+  return 0;
+}

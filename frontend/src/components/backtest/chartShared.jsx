@@ -100,6 +100,7 @@ export const DEFAULT_CHART_PRESETS = {
     gridColor: 'rgba(148,163,184,0.1)',
     crosshairColor: '#6b7280',
     textColor: '#9ca3af',
+    priceLineColor: '',
   },
   tradingview_light: {
     id: 'tradingview_light',
@@ -114,6 +115,22 @@ export const DEFAULT_CHART_PRESETS = {
     gridColor: 'rgba(0,0,0,0.08)',
     crosshairColor: '#9ca3af',
     textColor: '#374151',
+    priceLineColor: '',
+  },
+  black_on_white: {
+    id: 'black_on_white',
+    name: 'Noir sur Blanc (Classique)',
+    upColor: '#ffffff',
+    downColor: '#000000',
+    upBorderColor: '#000000',
+    downBorderColor: '#000000',
+    upWickColor: '#000000',
+    downWickColor: '#000000',
+    bgColor: '#ffffff',
+    gridColor: 'rgba(0,0,0,0.08)',
+    crosshairColor: '#6b7280',
+    textColor: '#111827',
+    priceLineColor: '#2962ff',
   },
   mt5_classic: {
     id: 'mt5_classic',
@@ -128,6 +145,7 @@ export const DEFAULT_CHART_PRESETS = {
     gridColor: 'rgba(0,180,0,0.2)',
     crosshairColor: '#00ff00',
     textColor: '#00ff00',
+    priceLineColor: '#00ff00',
   },
   mt5_color: {
     id: 'mt5_color',
@@ -142,6 +160,7 @@ export const DEFAULT_CHART_PRESETS = {
     gridColor: 'rgba(255,255,255,0.1)',
     crosshairColor: '#ffffff',
     textColor: '#cccccc',
+    priceLineColor: '',
   },
   monochrome: {
     id: 'monochrome',
@@ -156,6 +175,7 @@ export const DEFAULT_CHART_PRESETS = {
     gridColor: 'rgba(255,255,255,0.08)',
     crosshairColor: '#a1a1aa',
     textColor: '#a1a1aa',
+    priceLineColor: '#3b82f6',
   },
   blue_orange: {
     id: 'blue_orange',
@@ -170,8 +190,49 @@ export const DEFAULT_CHART_PRESETS = {
     gridColor: 'rgba(59,130,246,0.12)',
     crosshairColor: '#60a5fa',
     textColor: '#93c5fd',
+    priceLineColor: '',
   },
 };
+
+function parseHexRgb(hex) {
+  if (typeof hex !== 'string') return null;
+  const h = hex.trim().replace('#', '');
+  if (/^[0-9a-f]{3}$/i.test(h)) {
+    return [parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16)];
+  }
+  if (/^[0-9a-f]{6}$/i.test(h)) {
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  return null;
+}
+
+function colorBrightness(hex, fallback = 255) {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return fallback;
+  return (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000;
+}
+
+function isColorTooCloseToBg(fgHex, bgHex) {
+  const fg = parseHexRgb(fgHex);
+  const bg = parseHexRgb(bgHex);
+  if (!fg || !bg) return false;
+  const dist = Math.hypot(fg[0] - bg[0], fg[1] - bg[1], fg[2] - bg[2]);
+  return dist < 48;
+}
+
+function resolveVisiblePriceColor(preferredHex, bgHex) {
+  const bgIsLight = colorBrightness(bgHex, 255) > 140;
+  const fallbackContrast = bgIsLight ? '#2962ff' : '#38bdf8';
+  if (!preferredHex) return fallbackContrast;
+  if (isColorTooCloseToBg(preferredHex, bgHex)) {
+    return bgIsLight ? '#111827' : '#f8fafc';
+  }
+  return preferredHex;
+}
+
+function getContrastTextColor(bgHex) {
+  return colorBrightness(bgHex, 0) > 165 ? '#111827' : '#ffffff';
+}
 
 export function getStoredChartStyles() {
   try {
@@ -233,42 +294,50 @@ export function buildKLineStyles(settings = {}) {
         downWickColor: s.downWickColor,
         noChangeWickColor: s.upWickColor,
       },
-      priceMark: {
-        show: true,
-        last: {
+      priceMark: (() => {
+        const customLine = s.priceLineColor && /^#[0-9a-f]{3,8}$/i.test(String(s.priceLineColor).trim())
+          ? resolveVisiblePriceColor(s.priceLineColor, s.bgColor)
+          : null;
+        const upPrice = customLine || resolveVisiblePriceColor(s.upColor, s.bgColor);
+        const downPrice = customLine || resolveVisiblePriceColor(s.downColor, s.bgColor);
+        const noChangePrice = customLine || upPrice;
+        return {
           show: true,
-          upColor: s.upColor,
-          downColor: s.downColor,
-          noChangeColor: s.upColor,
-          line: {
+          last: {
             show: true,
-            style: 'solid',
-            size: 1,
-            upColor: s.upColor,
-            downColor: s.downColor,
-            noChangeColor: s.upColor,
+            upColor: upPrice,
+            downColor: downPrice,
+            noChangeColor: noChangePrice,
+            line: {
+              show: true,
+              style: 'solid',
+              size: 1,
+              upColor: upPrice,
+              downColor: downPrice,
+              noChangeColor: noChangePrice,
+            },
+            text: {
+              show: true,
+              style: 'fill',
+              size: 11,
+              paddingLeft: 4,
+              paddingTop: 3,
+              paddingRight: 4,
+              paddingBottom: 3,
+              borderColor: 'transparent',
+              borderRadius: 2,
+              upColor: getContrastTextColor(upPrice),
+              downColor: getContrastTextColor(downPrice),
+              noChangeColor: getContrastTextColor(noChangePrice),
+              upBackgroundColor: upPrice,
+              downBackgroundColor: downPrice,
+              noChangeBackgroundColor: noChangePrice,
+            },
           },
-          text: {
-            show: true,
-            style: 'fill',
-            size: 11,
-            paddingLeft: 4,
-            paddingTop: 3,
-            paddingRight: 4,
-            paddingBottom: 3,
-            borderColor: 'transparent',
-            borderRadius: 2,
-            upColor: '#ffffff',
-            downColor: '#ffffff',
-            noChangeColor: '#ffffff',
-            upBackgroundColor: s.upColor,
-            downBackgroundColor: s.downColor,
-            noChangeBackgroundColor: s.upColor,
-          },
-        },
-        high: { show: false },
-        low: { show: false },
-      },
+          high: { show: false },
+          low: { show: false },
+        };
+      })(),
       tooltip: { showRule: 'none' },
     },
     xAxis: {
@@ -3031,6 +3100,27 @@ export function ChartStyleSettingsModal({ open, onClose, styles, onApplyStyles, 
                   onChange={(e) => onApplyStyles({ ...styles, textColor: e.target.value })}
                   className="h-6 w-full rounded cursor-pointer border bg-transparent"
                 />
+              </div>
+              <div className="flex items-center justify-between sm:flex-col sm:items-start gap-1 col-span-full pt-1">
+                <span>{isEn ? 'Price line color' : 'Couleur ligne des prix'}</span>
+                <div className="flex items-center gap-2 w-full">
+                  <input
+                    type="color"
+                    value={/^#[0-9a-f]{6}$/i.test(styles.priceLineColor || '') ? styles.priceLineColor : '#2962ff'}
+                    onChange={(e) => onApplyStyles({ ...styles, priceLineColor: e.target.value })}
+                    className="h-6 flex-1 rounded cursor-pointer border bg-transparent"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onApplyStyles({ ...styles, priceLineColor: '' })}
+                    className={`px-2.5 h-6 rounded border text-[11px] font-semibold cursor-pointer ${
+                      !styles.priceLineColor ? 'bg-foreground text-background border-foreground' : 'hover:bg-muted text-muted-foreground'
+                    }`}
+                    title={isEn ? 'Follow candle colors (auto contrast)' : 'Suivre les bougies (contraste auto)'}
+                  >
+                    Auto
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -6590,30 +6680,23 @@ export function MarketPicker({ symbols, timeframes, symbol, timeframe, onSelectS
 // Logo de marque fixé dans le coin inférieur gauche (au-dessus de l'axe des temps).
 // Le grand filigrane central masquant les chandeliers a été retiré.
 export function ChartWatermark() {
-  const [logoUrl, setLogoUrl] = React.useState('/logo.png');
-
-  React.useEffect(() => {
-    let cancelled = false;
-    api.get('/branding').then(({ data }) => {
-      if (!cancelled && data?.chart_logo_url) setLogoUrl(assetUrl(data.chart_logo_url));
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-
   const handleImgError = (e) => {
-    if (e.target.src !== '/logo.png') {
+    if (!e.target.dataset.fallbackApplied) {
+      e.target.dataset.fallbackApplied = '1';
       e.target.src = '/logo.png';
     }
   };
 
   return (
-    <div className="absolute bottom-8 left-2.5 sm:left-4 pointer-events-none z-20 select-none opacity-95 drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)]">
-      <img
-        src={logoUrl}
-        alt="LivefxTrading"
-        className="h-9 sm:h-12 md:h-14 lg:h-16 w-auto max-w-[150px] sm:max-w-[210px] md:max-w-[250px] object-contain transition-all"
-        onError={handleImgError}
-      />
+    <div className="absolute bottom-8 left-2.5 sm:left-4 pointer-events-none z-20 select-none opacity-95 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">
+      <div className="rounded-lg bg-white/95 px-1.5 py-1 shadow-sm border border-black/10">
+        <img
+          src="/chart-logo.jpg"
+          alt="LiveFX"
+          className="h-7 sm:h-9 md:h-10 lg:h-11 w-auto max-w-[130px] sm:max-w-[175px] md:max-w-[205px] object-contain rounded-sm"
+          onError={handleImgError}
+        />
+      </div>
     </div>
   );
 }

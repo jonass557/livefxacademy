@@ -20,7 +20,7 @@ const DEFAULT_BACKTEST_META = {
   providers: [
     {
       name: 'deriv',
-      label: 'Deriv',
+      label: 'LiveFX Markets',
       symbols: [
         { symbol: 'frxEURUSD', name: 'EUR / USD', category: 'forex', pip: 0.0001 },
         { symbol: 'frxGBPUSD', name: 'GBP / USD', category: 'forex', pip: 0.0001 },
@@ -406,7 +406,32 @@ const Backtesting = () => {
 
   const provider = useMemo(() => meta?.providers?.find((p) => p.name === form.provider) || DEFAULT_BACKTEST_META.providers[0], [meta, form.provider]);
   const symbols = provider?.symbols || DEFAULT_BACKTEST_META.providers[0].symbols;
-  const currentSymbol = symbols.find((s) => s.symbol === form.symbol) || symbols[0];
+
+  const findBacktestSymbol = (list, target) => {
+    if (!Array.isArray(list) || !target) return null;
+    const exact = list.find((s) => s.symbol === target);
+    if (exact) return exact;
+    const clean = (v) => String(v || '').toUpperCase().replace(/[\/\s_-]/g, '')
+      .replace(/^FRX/, '').replace(/^CRY/, '')
+      .replace(/^OTCSPC$|^SPX500$|^SPX$/, 'US500')
+      .replace(/^OTCNDX$|^NAS100$|^NDQ$/, 'US100')
+      .replace(/^OTCDJI$|^DJI$/, 'US30')
+      .replace(/USDT$/, 'USD');
+    const tKey = clean(target);
+    return list.find((s) => clean(s.symbol) === tKey) || null;
+  };
+
+  const currentSymbol = useMemo(() => {
+    const found = findBacktestSymbol(symbols, form.symbol)
+      || findBacktestSymbol(DEFAULT_BACKTEST_META.providers[0].symbols, form.symbol);
+    if (found) return found;
+    const bare = String(form.symbol || 'EURUSD').replace(/^(frx|cry)/i, '');
+    return {
+      symbol: form.symbol,
+      name: bare.length === 6 && /^[A-Z]{6}$/i.test(bare) ? `${bare.slice(0, 3)} / ${bare.slice(3)}` : bare,
+      pip: bare.includes('JPY') ? 0.01 : bare.length === 6 ? 0.0001 : 0.1,
+    };
+  }, [symbols, form.symbol]);
 
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -488,7 +513,10 @@ const Backtesting = () => {
           symbol={form.symbol}
           symbolName={currentSymbol?.name}
           symbols={symbols}
-          onSelectSymbol={(s) => set('symbol', s)}
+          onSelectSymbol={(s) => {
+            const matched = findBacktestSymbol(symbols, s) || findBacktestSymbol(DEFAULT_BACKTEST_META.providers[0].symbols, s);
+            set('symbol', matched ? matched.symbol : s);
+          }}
           timeframe={form.timeframe}
           timeframes={(meta?.timeframes || []).map((t) => t.key)}
           onSelectTimeframe={(t) => set('timeframe', t)}
