@@ -201,11 +201,10 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           chart.applyMoreData([], false);
           return;
         }
-        const tfMs = getTimeframeMs(currentTf);
         const byBucket = new Map();
         for (const c of olderRaw) {
           const rawMs = c.time * 1000;
-          const bucket = Math.floor(rawMs / tfMs) * tfMs;
+          const bucket = getCandleBucketMs(rawMs, currentTf);
           if (bucket < earliestTimestamp) {
             const open = Number(c.open);
             const high = Number(c.high);
@@ -269,7 +268,8 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
   // Helper pour convertir une unité de temps en millisecondes
   const getTimeframeMs = (tf) => {
     if (!tf) return 60 * 1000;
-    if (tf.startsWith('M')) {
+    if (tf === '3M') return 90 * 86400 * 1000;
+    if (tf.startsWith('M') && tf !== 'MN') {
       const mins = parseInt(tf.slice(1), 10) || 1;
       return mins * 60 * 1000;
     }
@@ -281,6 +281,27 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     if (tf === 'W1') return 7 * 86400 * 1000;
     if (tf === 'MN') return 30 * 86400 * 1000;
     return 60 * 1000;
+  };
+
+  const getCandleBucketMs = (rawMs, tf) => {
+    if (tf === 'W1') {
+      const d = new Date(rawMs);
+      const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+      const day = (t.getUTCDay() + 6) % 7;
+      t.setUTCDate(t.getUTCDate() - day);
+      return t.getTime();
+    }
+    if (tf === 'MN') {
+      const d = new Date(rawMs);
+      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+    }
+    if (tf === '3M') {
+      const d = new Date(rawMs);
+      const qMonth = Math.floor(d.getUTCMonth() / 3) * 3;
+      return Date.UTC(d.getUTCFullYear(), qMonth, 1);
+    }
+    const tfMs = getTimeframeMs(tf);
+    return Math.floor(rawMs / tfMs) * tfMs;
   };
 
   // Synchronise le dernier cours sur tous les outils de position Long/Short pour afficher leur évolution en continu
@@ -361,11 +382,10 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
         const data = await demoApi.candles(symbol, timeframe, 1500);
         if (cancelled || !chartRef.current || normSym(symbolRef.current) !== normSym(symbol)) return;
         const raw = data.candles || [];
-        const tfMs = getTimeframeMs(timeframe);
         const byBucket = new Map();
         for (const c of raw) {
           const rawMs = c.time * 1000;
-          const bucket = Math.floor(rawMs / tfMs) * tfMs;
+          const bucket = getCandleBucketMs(rawMs, timeframe);
           const open = Number(c.open);
           const high = Number(c.high);
           const low = Number(c.low);
@@ -484,9 +504,8 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     const last = lastRef.current;
     if (!last || !last.close) return;
 
-    const tfMs = getTimeframeMs(timeframeRef.current);
     const tickTime = Number(q.ts) || Date.now();
-    const currentBucket = Math.floor(tickTime / tfMs) * tfMs;
+    const currentBucket = getCandleBucketMs(tickTime, timeframeRef.current);
 
     // Protection anti-saut anormal (> 8% de variation instantanée) pour bloquer tout mouvement aberrant à l'ouverture
     if (last.close > 0 && Math.abs(mid - last.close) / last.close > 0.08) return;

@@ -56,7 +56,7 @@ const fmt$ = (n) => `${n >= 0 ? '+' : ''}${Number(n).toFixed(2)} $`;
 
 export default function ReplayChart({
   candles, symbol, symbolName, symbols = [], onSelectSymbol,
-  timeframe, timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H2', 'H4', 'H6', 'H8', 'D1'], onSelectTimeframe,
+  timeframe, timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H2', 'H4', 'H6', 'H8', 'D1', 'W1', 'MN', '3M'], onSelectTimeframe,
   periodBounds,
   pip = 0.0001, lot = 0.1, initialBalance = 10000,
   loading = false, replaySignal = 0, jumpToStartSignal = 0, toolbarExtras = null, error = null, onRetry = null,

@@ -73,7 +73,7 @@ export function generateClientFallbackCandles(symbol = 'EURUSD', timeframe = 'H1
   const tfSecMap = {
     M1: 60, M5: 300, M15: 900, M30: 1800,
     H1: 3600, H2: 7200, H4: 14400, H6: 21600, H8: 28800,
-    D1: 86400, W1: 604800, MN: 2592000,
+    D1: 86400, W1: 604800, MN: 2592000, '3M': 7776000,
   };
   const stepSec = tfSecMap[timeframe] || 3600;
   const targetEnd = (endEpoch && !isNaN(endEpoch)) ? Number(endEpoch) : Math.floor(Date.now() / 1000);
@@ -166,7 +166,7 @@ export const DEMO_CATEGORIES = [
   { key: 'OTHER', label: 'Autres' },
 ];
 
-export const DEMO_TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H2', 'H4', 'H6', 'H8', 'D1', 'W1', 'MN'];
+export const DEMO_TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H2', 'H4', 'H6', 'H8', 'D1', 'W1', 'MN', '3M'];
 
 export const fmt = (n, d = 2) => (n == null || isNaN(n) ? '—' : Number(n).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }));
 

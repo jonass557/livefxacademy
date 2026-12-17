@@ -26,6 +26,9 @@ const TIMEFRAMES = [
   { key: 'H6', label: '6 heures', granularity: 21600 },
   { key: 'H8', label: '8 heures', granularity: 28800 },
   { key: 'D1', label: '1 jour', granularity: 86400 },
+  { key: 'W1', label: 'Weekly (1 semaine)', granularity: 604800 },
+  { key: 'MN', label: 'Monthly (1 mois)', granularity: 2592000 },
+  { key: '3M', label: '3 Mois', granularity: 7776000 },
 ]
 
 // Nombre maximal de bougies récupérées par backtest (garde-fou perf + taille Mongo).

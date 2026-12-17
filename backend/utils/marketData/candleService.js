@@ -3,8 +3,8 @@
 // Gère W1/MN pour Deriv (qui plafonne à D1) par agrégation des bougies journalières.
 const { getProvider, TIMEFRAMES } = require('./index');
 
-// Granularités (secondes) gérées par le Trading Demo, W1/MN inclus (au-delà de Deriv).
-const GRAN = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H2: 7200, H4: 14400, H6: 21600, H8: 28800, D1: 86400, W1: 604800, MN: 2592000 };
+// Granularités (secondes) gérées par le Trading Demo, W1/MN/3M inclus (au-delà de Deriv).
+const GRAN = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H2: 7200, H4: 14400, H6: 21600, H8: 28800, D1: 86400, W1: 604800, MN: 2592000, '3M': 7776000 };
 
 // Agrège des bougies D1 en périodes hebdo/mensuelles (buckets par clé calendaire UTC).
 function aggregate(daily, bucketKeyFn) {
@@ -32,6 +32,7 @@ function weekKey(d) {
   return `${t.getUTCFullYear()}-${t.getUTCMonth()}-${t.getUTCDate()}`;
 }
 function monthKey(d) { return `${d.getUTCFullYear()}-${d.getUTCMonth()}`; }
+function quarterKey(d) { return `${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3)}`; }
 
 const FOREX_METALS_DERIV_MAP = {
   EURUSD: 'frxEURUSD',
@@ -84,12 +85,14 @@ async function getCandles(instrument, timeframeKey, count = 1000, end = null) {
   const n = Math.min(Math.max(Number(count) || 1000, 1), 5000);
 
   try {
-    // Deriv ne fournit pas W1/MN → on télécharge du D1 puis on agrège.
-    if (providerName === 'deriv' && (timeframeKey === 'W1' || timeframeKey === 'MN')) {
-      const daysNeeded = timeframeKey === 'W1' ? n * 7 : n * 31;
+    // Deriv ne fournit pas W1/MN/3M → on télécharge du D1 puis on agrège.
+    if (providerName === 'deriv' && (timeframeKey === 'W1' || timeframeKey === 'MN' || timeframeKey === '3M')) {
+      const daysPerBar = timeframeKey === 'W1' ? 7 : timeframeKey === 'MN' ? 31 : 92;
+      const daysNeeded = Math.min(n * daysPerBar, 5000);
       const dailyStart = targetEnd - (daysNeeded * 86400 * 2);
       const daily = await provider.fetchCandles({ symbol: providerSymbol, granularity: 86400, start: dailyStart, end: targetEnd, count: daysNeeded });
-      const agg = aggregate(daily, timeframeKey === 'W1' ? weekKey : monthKey);
+      const keyFn = timeframeKey === 'W1' ? weekKey : timeframeKey === 'MN' ? monthKey : quarterKey;
+      const agg = aggregate(daily, keyFn);
       return agg.slice(-n);
     }
 

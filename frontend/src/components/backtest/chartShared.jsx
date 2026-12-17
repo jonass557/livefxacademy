@@ -6459,6 +6459,7 @@ export function getTimeframeSeconds(tf) {
   if (upper === 'D1' || upper === '1D') return 86400;
   if (upper === 'W1' || upper === '1W') return 604800;
   if (upper === 'MN' || upper === '1MTH' || upper === '1MO') return 2592000;
+  if (upper === '3M' || upper === '3MO' || upper === '3MTH') return 7776000;
   const num = parseInt(tf, 10);
   if (!isNaN(num) && num > 0) return num * 60;
   return 3600;

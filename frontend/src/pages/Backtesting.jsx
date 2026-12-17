@@ -98,8 +98,9 @@ const DEFAULT_BACKTEST_META = {
     { key: 'H6', label: '6 heures' },
     { key: 'H8', label: '8 heures' },
     { key: 'D1', label: '1 jour' },
-    { key: 'W1', label: '1 semaine' },
-    { key: 'MN', label: '1 mois' },
+    { key: 'W1', label: 'Weekly (1 semaine)' },
+    { key: 'MN', label: 'Monthly (1 mois)' },
+    { key: '3M', label: '3 mois' },
   ],
 };
 
@@ -518,7 +519,10 @@ const Backtesting = () => {
             set('symbol', matched ? matched.symbol : s);
           }}
           timeframe={form.timeframe}
-          timeframes={(meta?.timeframes || []).map((t) => t.key)}
+          timeframes={Array.from(new Set([
+            ...(meta?.timeframes || DEFAULT_BACKTEST_META.timeframes).map((t) => t.key),
+            'W1', 'MN', '3M',
+          ]))}
           onSelectTimeframe={(t) => set('timeframe', t)}
           periodBounds={periodBounds}
           pip={currentSymbol?.pip || 0.0001}

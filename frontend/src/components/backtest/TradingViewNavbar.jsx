@@ -180,7 +180,7 @@ export default function TradingViewNavbar({
   symbols = [],
   onSelectSymbol,
   timeframe,
-  timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H2', 'H4', 'H6', 'H8', 'D1', 'W1', 'MN'],
+  timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H2', 'H4', 'H6', 'H8', 'D1', 'W1', 'MN', '3M'],
   onSelectTimeframe,
   activeIndicators = {},
   setActiveIndicators,
@@ -931,16 +931,19 @@ export default function TradingViewNavbar({
             {timeframes.map((tf) => {
               const key = typeof tf === 'string' ? tf : tf.key;
               const isAct = key === timeframe;
+              const displayLabel = key === 'W1' ? 'Weekly' : key === 'MN' ? 'Monthly' : key === '3M' ? '3 Mois' : key;
+              const fullTitle = key === 'W1' ? 'Weekly (1 semaine)' : key === 'MN' ? 'Monthly (1 mois)' : key === '3M' ? '3 Mois (Trimestriel)' : key;
               return (
                 <button
                   key={key}
                   type="button"
+                  title={fullTitle}
                   onClick={() => { onSelectTimeframe?.(key); setTfMenuOpen(false); }}
-                  className={`h-8 rounded-md text-xs font-semibold transition-colors ${
+                  className={`h-8 px-1 rounded-md text-[11px] font-semibold transition-colors ${
                     isAct ? 'bg-foreground text-background font-bold' : 'hover:bg-muted text-foreground'
                   }`}
                 >
-                  {key}
+                  {displayLabel}
                 </button>
               );
             })}

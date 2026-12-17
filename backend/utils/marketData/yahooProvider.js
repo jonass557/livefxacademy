@@ -31,7 +31,7 @@ const SYMBOLS = [
 const INTERVAL_BY_GRANULARITY = {
   60: '1m', 300: '5m', 900: '15m', 1800: '30m',
   3600: '60m', 7200: '60m', 14400: '60m', 21600: '60m', 28800: '60m',
-  86400: '1d', 604800: '1wk', 2592000: '1mo',
+  86400: '1d', 604800: '1wk', 2592000: '1mo', 7776000: '1mo',
 }
 
 function listSymbols() { return SYMBOLS }
@@ -82,11 +82,31 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
   if (!q) return []
 
   const buckets = new Map()
+  const getYahooBucketTime = (rawTime) => {
+    const g = Number(granularity)
+    if (g === 604800) {
+      const d = new Date(rawTime * 1000)
+      const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+      const day = (t.getUTCDay() + 6) % 7
+      t.setUTCDate(t.getUTCDate() - day)
+      return Math.floor(t.getTime() / 1000)
+    }
+    if (g === 2592000) {
+      const d = new Date(rawTime * 1000)
+      return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000)
+    }
+    if (g === 7776000) {
+      const d = new Date(rawTime * 1000)
+      const qMonth = Math.floor(d.getUTCMonth() / 3) * 3
+      return Math.floor(Date.UTC(d.getUTCFullYear(), qMonth, 1) / 1000)
+    }
+    return Math.floor(rawTime / granularity) * granularity
+  }
   for (let i = 0; i < r.timestamp.length; i++) {
     const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i]
     if (o == null || h == null || l == null || c == null) continue // bougie incomplète (gap)
     const rawTime = r.timestamp[i]
-    const bucketTime = Math.floor(rawTime / granularity) * granularity
+    const bucketTime = getYahooBucketTime(rawTime)
     const existing = buckets.get(bucketTime)
     if (!existing) {
       buckets.set(bucketTime, {

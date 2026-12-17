@@ -291,12 +291,32 @@ async function fetchFromDerivWS({ symbol, granularity, startEpoch, endEpoch, cou
   })
 }
 
-// Agréger des bougies dans des fenêtres plus larges (ex: 7200s -> 21600s pour H6)
+// Agréger des bougies dans des fenêtres plus larges (ex: 7200s -> 21600s pour H6, ou D1 -> W1/MN/3M)
 function aggregateCandles(candles, targetGranularity) {
   if (!candles || candles.length === 0) return []
   const buckets = new Map()
+  const getBucketKey = (epoch) => {
+    const g = Number(targetGranularity)
+    if (g === 604800) {
+      const d = new Date(epoch * 1000)
+      const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+      const day = (t.getUTCDay() + 6) % 7
+      t.setUTCDate(t.getUTCDate() - day)
+      return Math.floor(t.getTime() / 1000)
+    }
+    if (g === 2592000) {
+      const d = new Date(epoch * 1000)
+      return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000)
+    }
+    if (g === 7776000) {
+      const d = new Date(epoch * 1000)
+      const qMonth = Math.floor(d.getUTCMonth() / 3) * 3
+      return Math.floor(Date.UTC(d.getUTCFullYear(), qMonth, 1) / 1000)
+    }
+    return Math.floor(epoch / g) * g
+  }
   for (const c of candles) {
-    const bucketTime = Math.floor(c.time / targetGranularity) * targetGranularity
+    const bucketTime = getBucketKey(c.time)
     if (!buckets.has(bucketTime)) {
       buckets.set(bucketTime, {
         time: bucketTime,
@@ -404,9 +424,12 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
   let errorDeriv = null;
 
   // 2. Tentative via Deriv WebSocket
-  const needH6Aggregation = Number(granularity) === 21600;
-  const derivGranularity = needH6Aggregation ? 7200 : granularity;
-  const derivCount = needH6Aggregation ? targetCount * 3 : targetCount;
+  const granNum = Number(granularity);
+  const needH6Aggregation = granNum === 21600;
+  const needDailyAggregation = granNum === 604800 || granNum === 2592000 || granNum === 7776000;
+  const derivGranularity = needH6Aggregation ? 7200 : needDailyAggregation ? 86400 : granularity;
+  const mult = needH6Aggregation ? 3 : granNum === 604800 ? 7 : granNum === 2592000 ? 31 : granNum === 7776000 ? 92 : 1;
+  const derivCount = Math.min(targetCount * mult, MAX_CANDLES);
 
   try {
     candles = await fetchFromDerivWS({
@@ -416,8 +439,8 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
       endEpoch,
       count: derivCount,
     });
-    if (needH6Aggregation && candles.length > 0) {
-      candles = aggregateCandles(candles, 21600);
+    if ((needH6Aggregation || needDailyAggregation) && candles.length > 0) {
+      candles = aggregateCandles(candles, granNum);
     }
   } catch (err) {
     errorDeriv = err;
