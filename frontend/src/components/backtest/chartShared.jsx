@@ -2922,6 +2922,9 @@ export function useChartStyles(chartRef) {
   const applyStyles = (newStyles) => {
     setStyles(newStyles);
     saveStoredChartStyles(newStyles);
+    try {
+      window.dispatchEvent(new CustomEvent('lfx-chart-styles-updated', { detail: newStyles }));
+    } catch (_) {}
     if (chartRef.current) {
       try {
         chartRef.current.setStyles(buildKLineStyles(newStyles));
@@ -6677,9 +6680,26 @@ export function MarketPicker({ symbols, timeframes, symbol, timeframe, onSelectS
   );
 }
 
-// Logo de marque fixé dans le coin inférieur gauche (au-dessus de l'axe des temps).
-// Le grand filigrane central masquant les chandeliers a été retiré.
-export function ChartWatermark() {
+// Logo de marque fixé dans le coin inférieur gauche (au-dessus de l'axe des temps),
+// sans fond blanc (transparent directement sur le graphique comme TradingView).
+export function ChartWatermark({ bgColor: bgColorProp } = {}) {
+  const [liveBg, setLiveBg] = React.useState(() => bgColorProp || getStoredChartStyles()?.bgColor || '#ffffff');
+
+  React.useEffect(() => {
+    if (bgColorProp) setLiveBg(bgColorProp);
+  }, [bgColorProp]);
+
+  React.useEffect(() => {
+    const onStylesUpdated = (e) => {
+      if (e?.detail?.bgColor) setLiveBg(e.detail.bgColor);
+    };
+    window.addEventListener('lfx-chart-styles-updated', onStylesUpdated);
+    return () => window.removeEventListener('lfx-chart-styles-updated', onStylesUpdated);
+  }, []);
+
+  const isDarkBg = colorBrightness(liveBg, 255) < 140;
+  const logoSrc = isDarkBg ? '/chart-logo-dark.png' : '/chart-logo.png';
+
   const handleImgError = (e) => {
     if (!e.target.dataset.fallbackApplied) {
       e.target.dataset.fallbackApplied = '1';
@@ -6688,15 +6708,13 @@ export function ChartWatermark() {
   };
 
   return (
-    <div className="absolute bottom-8 left-2.5 sm:left-4 pointer-events-none z-20 select-none opacity-95 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">
-      <div className="rounded-lg bg-white/95 px-1.5 py-1 shadow-sm border border-black/10">
-        <img
-          src="/chart-logo.jpg"
-          alt="LiveFX"
-          className="h-7 sm:h-9 md:h-10 lg:h-11 w-auto max-w-[130px] sm:max-w-[175px] md:max-w-[205px] object-contain rounded-sm"
-          onError={handleImgError}
-        />
-      </div>
+    <div className="absolute bottom-8 left-3 sm:left-4 pointer-events-none z-20 select-none opacity-90">
+      <img
+        src={logoSrc}
+        alt="LiveFX"
+        className="h-10 sm:h-12 md:h-14 lg:h-16 w-auto max-w-[230px] sm:max-w-[290px] md:max-w-[340px] object-contain"
+        onError={handleImgError}
+      />
     </div>
   );
 }

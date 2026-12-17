@@ -2074,7 +2074,7 @@ export default function ReplayChart({
             onContextMenu={handleContextMenu}
           />
           <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />
-          <ChartWatermark />
+          <ChartWatermark bgColor={chartColors?.bgColor} />
           {loading && !hasLoadedOnceRef.current && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/70 backdrop-blur-[2px] z-30 gap-2">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />

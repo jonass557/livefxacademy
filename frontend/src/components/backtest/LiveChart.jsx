@@ -217,7 +217,7 @@ export default function LiveChart({
             </div>
           )}
           <div ref={containerRef} className="w-full h-full" />
-          <ChartWatermark />
+          <ChartWatermark bgColor={chartColors?.bgColor} />
           {loading && (
             <div className="absolute inset-0 flex items-center justify-center bg-background/60 rounded-lg">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />

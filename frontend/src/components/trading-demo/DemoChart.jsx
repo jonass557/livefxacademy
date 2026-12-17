@@ -872,7 +872,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             onTouchMove={handleTouch}
           />
           <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />
-          <ChartWatermark />
+          <ChartWatermark bgColor={chartColors?.bgColor} />
           {loading && !hasLoadedOnceRef.current && (
             <div className="absolute inset-0 flex items-center justify-center bg-background/60 z-30">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
