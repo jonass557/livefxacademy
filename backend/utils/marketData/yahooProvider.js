@@ -73,7 +73,14 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
   }
 
   const url = `${BASE}/v8/finance/chart/${encodeURIComponent(symbol)}?period1=${p1}&period2=${p2}&interval=${interval}`
-  const res = await fetch(url, { headers: { 'User-Agent': UA } })
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timer = controller ? setTimeout(() => controller.abort(), 4500) : null
+  let res
+  try {
+    res = await fetch(url, { headers: { 'User-Agent': UA }, signal: controller ? controller.signal : undefined })
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
   if (!res.ok) throw new Error(`Yahoo: échec chart (${res.status})`)
   const j = await res.json()
   const r = j && j.chart && j.chart.result && j.chart.result[0]

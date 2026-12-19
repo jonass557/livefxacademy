@@ -239,56 +239,68 @@ function connectSocket(url, job) {
 // Récupère les bougies depuis Deriv via WebSocket.
 async function fetchFromDerivWS({ symbol, granularity, startEpoch, endEpoch, count }) {
   const targetCount = count ? Math.min(count, MAX_CANDLES) : MAX_CANDLES
-  return connectSocket(PRIMARY_WS_URL, async (send) => {
-    const byEpoch = new Map()
-    let cursorEnd = endEpoch
-    const maxLoops = Math.min(15, Math.ceil(targetCount / 500) + 2)
+  const byEpoch = new Map()
+  try {
+    await connectSocket(PRIMARY_WS_URL, async (send) => {
+      const startedAt = Date.now()
+      let cursorEnd = endEpoch
+      const maxLoops = Math.min(3, Math.ceil(targetCount / PER_REQUEST) + 1)
 
-    for (let guard = 0; guard < maxLoops; guard++) {
-      const reqCount = Math.min(targetCount - byEpoch.size, PER_REQUEST)
-      if (reqCount <= 0) break
-      const msg = await send({
-        ticks_history: symbol,
-        style: 'candles',
-        granularity,
-        end: cursorEnd,
-        count: reqCount,
-        adjust_start_time: 1,
-      })
-      const candles = Array.isArray(msg.candles) ? msg.candles : []
-      if (candles.length === 0) break
+      for (let guard = 0; guard < maxLoops; guard++) {
+        if (guard > 0 && Date.now() - startedAt > 3500 && byEpoch.size > 0) break
+        const reqCount = Math.min(targetCount - byEpoch.size, PER_REQUEST)
+        if (reqCount <= 0) break
+        let msg
+        try {
+          msg = await send({
+            ticks_history: symbol,
+            style: 'candles',
+            granularity,
+            end: cursorEnd,
+            count: reqCount,
+            adjust_start_time: 1,
+          })
+        } catch (err) {
+          if (byEpoch.size > 0) break
+          throw err
+        }
+        const candles = Array.isArray(msg.candles) ? msg.candles : []
+        if (candles.length === 0) break
 
-      let earliest = cursorEnd
-      for (const c of candles) {
-        const rawEpoch = Number(c.epoch)
-        if (rawEpoch < earliest) earliest = rawEpoch
-        const t = Math.floor(rawEpoch / granularity) * granularity
-        const inRange = startEpoch != null ? (t >= startEpoch && t <= endEpoch) : (t <= endEpoch)
-        if (inRange) {
-          if (!byEpoch.has(t)) {
-            byEpoch.set(t, {
-              time: t,
-              open: Number(c.open),
-              high: Number(c.high),
-              low: Number(c.low),
-              close: Number(c.close),
-            })
-          } else {
-            const exist = byEpoch.get(t)
-            exist.high = Math.max(exist.high, Number(c.high))
-            exist.low = Math.min(exist.low, Number(c.low))
-            exist.close = Number(c.close)
+        let earliest = cursorEnd
+        for (const c of candles) {
+          const rawEpoch = Number(c.epoch)
+          if (rawEpoch < earliest) earliest = rawEpoch
+          const t = Math.floor(rawEpoch / granularity) * granularity
+          const inRange = startEpoch != null ? (t >= startEpoch && t <= endEpoch) : (t <= endEpoch)
+          if (inRange) {
+            if (!byEpoch.has(t)) {
+              byEpoch.set(t, {
+                time: t,
+                open: Number(c.open),
+                high: Number(c.high),
+                low: Number(c.low),
+                close: Number(c.close),
+              })
+            } else {
+              const exist = byEpoch.get(t)
+              exist.high = Math.max(exist.high, Number(c.high))
+              exist.low = Math.min(exist.low, Number(c.low))
+              exist.close = Number(c.close)
+            }
           }
         }
+
+        if ((startEpoch != null && earliest <= startEpoch) || byEpoch.size >= targetCount || earliest >= cursorEnd) break
+        cursorEnd = earliest - 1
       }
+    })
+  } catch (err) {
+    if (byEpoch.size === 0) throw err
+  }
 
-      if ((startEpoch != null && earliest <= startEpoch) || byEpoch.size >= targetCount || earliest >= cursorEnd) break
-      cursorEnd = earliest - 1
-    }
-
-    const out = Array.from(byEpoch.values()).sort((a, b) => a.time - b.time)
-    return out.length > targetCount ? out.slice(out.length - targetCount) : out
-  })
+  const out = Array.from(byEpoch.values()).sort((a, b) => a.time - b.time)
+  return out.length > targetCount ? out.slice(out.length - targetCount) : out
 }
 
 // Agréger des bougies dans des fenêtres plus larges (ex: 7200s -> 21600s pour H6, ou D1 -> W1/MN/3M)

@@ -125,7 +125,8 @@ async function fallbackNativeFetch(config) {
     try {
       const fullUrl = `${base.replace(/\/+$/, '')}${cleanRel}${queryString}`;
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 60000) : null;
+      const fetchTimeout = typeof config.timeout === 'number' && config.timeout > 0 ? Math.min(config.timeout, 60000) : 60000;
+      const timer = controller ? setTimeout(() => controller.abort(), fetchTimeout) : null;
       const res = await fetch(fullUrl, {
         method,
         headers,
@@ -199,8 +200,9 @@ api.interceptors.response.use(
       const canSafelyRetry = !error.response || method === 'get' || (config.url || '').includes('/auth/');
 
       if (canSafelyRetry) {
+        const effectiveMaxRetries = typeof config.maxRetries === 'number' ? config.maxRetries : MAX_RETRIES;
         config.__retryCount = config.__retryCount || 0;
-        if (config.__retryCount < MAX_RETRIES) {
+        if (config.__retryCount < effectiveMaxRetries) {
           config.__retryCount += 1;
           await waitForOnline();
           const delay = RETRY_DELAYS[config.__retryCount - 1] || 3000;

@@ -6713,7 +6713,7 @@ export function ChartWatermark({ bgColor: bgColorProp } = {}) {
       <img
         src={logoSrc}
         alt="LiveFX"
-        className="h-10 sm:h-12 md:h-14 lg:h-16 w-auto max-w-[230px] sm:max-w-[290px] md:max-w-[340px] object-contain"
+        className="h-[24px] w-[104px] sm:h-[28px] sm:w-[122px] md:h-[32px] md:w-[140px] lg:h-[36px] lg:w-[158px] object-fill"
         onError={handleImgError}
       />
     </div>

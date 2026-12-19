@@ -387,7 +387,7 @@ function PeriodPicker({ startDate, onChange, onValidateStart, isEn = false }) {
  */
 const Backtesting = () => {
   const [meta, setMeta] = useState(DEFAULT_BACKTEST_META);
-  const [candles, setCandles] = useState(null);
+  const [candlesState, setCandlesState] = useState({ symbol: null, timeframe: null, list: null });
   const [loading, setLoading] = useState(true);
   const [replaySignal, setReplaySignal] = useState(0); // incrémenté à chaque clic sur Replay
   const [jumpToStartSignal, setJumpToStartSignal] = useState(0); // incrémenté dès validation d'une date (Année/Mois/Jour)
@@ -406,7 +406,18 @@ const Backtesting = () => {
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const provider = useMemo(() => meta?.providers?.find((p) => p.name === form.provider) || DEFAULT_BACKTEST_META.providers[0], [meta, form.provider]);
-  const symbols = provider?.symbols || DEFAULT_BACKTEST_META.providers[0].symbols;
+  const symbols = useMemo(() => {
+    const map = new Map();
+    const addList = (arr) => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach((s) => {
+        if (s?.symbol && !map.has(s.symbol)) map.set(s.symbol, s);
+      });
+    };
+    addList(provider?.symbols);
+    addList(DEFAULT_BACKTEST_META.providers[0].symbols);
+    return Array.from(map.values());
+  }, [provider]);
 
   const findBacktestSymbol = (list, target) => {
     if (!Array.isArray(list) || !target) return null;
@@ -450,27 +461,51 @@ const Backtesting = () => {
   // Charge les bougies depuis avant la date de début choisie jusqu'à aujourd'hui (avec historique antérieur conservé).
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    const reqSymbol = form.symbol;
+    const reqTf = form.timeframe;
+    const cacheKey = `lfx_bt_candles_${reqSymbol}_${reqTf}_${form.start_date}`;
+    let hasCached = false;
+
+    try {
+      const cachedRaw = sessionStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.open > 0) {
+          setCandlesState({ symbol: reqSymbol, timeframe: reqTf, list: parsed });
+          hasCached = true;
+        }
+      }
+    } catch (_) {}
+
+    if (!hasCached) {
+      setLoading(true);
+    }
     setError(null);
+
     api.get('/backtests/candles', {
       params: {
-        provider: form.provider, symbol: form.symbol, timeframe: form.timeframe,
+        provider: form.provider, symbol: reqSymbol, timeframe: reqTf,
         start_date: form.start_date,
       },
+      timeout: 12000,
+      maxRetries: 1,
     })
       .then((r) => {
         if (!cancelled) {
           const list = Array.isArray(r.data?.candles) && r.data.candles.length > 0
             ? r.data.candles
-            : generateClientFallbackCandles(form.symbol, form.timeframe, 1200);
-          setCandles(list);
+            : generateClientFallbackCandles(reqSymbol, reqTf, 1200);
+          setCandlesState({ symbol: reqSymbol, timeframe: reqTf, list });
+          try { sessionStorage.setItem(cacheKey, JSON.stringify(list)); } catch (_) {}
           setError(null);
         }
       })
       .catch(() => {
         if (!cancelled) {
-          const fallback = generateClientFallbackCandles(form.symbol, form.timeframe, 1200);
-          setCandles(fallback);
+          if (!hasCached) {
+            const fallback = generateClientFallbackCandles(reqSymbol, reqTf, 1200);
+            setCandlesState({ symbol: reqSymbol, timeframe: reqTf, list: fallback });
+          }
           setError(null);
         }
       })
@@ -510,7 +545,8 @@ const Backtesting = () => {
       {/* ==================== GRAPHIQUE / REPLAY MANUEL ==================== */}
       <ChartErrorBoundary>
         <ReplayChart
-          candles={candles}
+          candles={candlesState.list}
+          candlesSymbol={candlesState.symbol}
           symbol={form.symbol}
           symbolName={currentSymbol?.name}
           symbols={symbols}

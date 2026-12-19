@@ -55,7 +55,7 @@ const fmtDateLong = (t) =>
 const fmt$ = (n) => `${n >= 0 ? '+' : ''}${Number(n).toFixed(2)} $`;
 
 export default function ReplayChart({
-  candles, symbol, symbolName, symbols = [], onSelectSymbol,
+  candles, candlesSymbol, symbol, symbolName, symbols = [], onSelectSymbol,
   timeframe, timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H2', 'H4', 'H6', 'H8', 'D1', 'W1', 'MN', '3M'], onSelectTimeframe,
   periodBounds,
   pip = 0.0001, lot = 0.1, initialBalance = 10000,
@@ -842,6 +842,8 @@ export default function ReplayChart({
   // Mise à jour fluide en place des bougies (changement de timeframe ou de symbole sans recharger le graphique)
   useEffect(() => {
     if (!klineData.length) return;
+    // Ne jamais appliquer d'anciennes bougies (ex. EURUSD) sous un nouveau symbole en cours de chargement
+    if (candlesSymbol && symbol && candlesSymbol !== symbol) return;
     if (skipNextApplyRef.current) {
       skipNextApplyRef.current = false;
       drawPeriodBoundsRef.current?.();
@@ -855,6 +857,7 @@ export default function ReplayChart({
     if (!sameSymbol) {
       activeReplayTimeRef.current = null;
       lastSymbolRef.current = symbol;
+      resetPriceY(chart);
     }
 
     const resumeTs = (sameSymbol && !pendingCutToStartRef.current) ? activeReplayTimeRef.current : null;
@@ -871,7 +874,10 @@ export default function ReplayChart({
       if (resumeIdx < 0) resumeIdx = 0;
 
       chart.applyNewData(klineData.slice(0, resumeIdx + 1), true);
-      if (!sameSymbol) chart.setBarSpace?.(9);
+      if (!sameSymbol) {
+        resetPriceY(chart);
+        chart.setBarSpace?.(9);
+      }
       chart.scrollToRealTime?.();
       drawPeriodBoundsRef.current?.();
       requestAnimationFrame(() => chart.resize?.());
@@ -889,8 +895,10 @@ export default function ReplayChart({
     } else {
       chart.applyNewData(klineData, true);
       if (!sameSymbol) {
+        resetPriceY(chart);
         chart.setBarSpace?.(9);
         chart.scrollToRealTime?.();
+        chart.adjustPaneViewport?.(false, true, true, true, true);
       }
       drawPeriodBoundsRef.current?.();
       requestAnimationFrame(() => chart.resize?.());
@@ -906,7 +914,7 @@ export default function ReplayChart({
       isCuttingRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [klineData, priceDigits, symbol, initChartInstance]);
+  }, [klineData, priceDigits, symbol, candlesSymbol, initChartInstance]);
 
   // Clic direct sur le conteneur pour assurer la coupe même si le clic n'atteint pas le corps de la bougie (tactile & souris)
   const handleContainerClick = (e) => {
@@ -2075,13 +2083,15 @@ export default function ReplayChart({
           />
           <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />
           <ChartWatermark bgColor={chartColors?.bgColor} />
-          {loading && !hasLoadedOnceRef.current && (
+          {loading && (!hasLoadedOnceRef.current || (candlesSymbol && symbol && candlesSymbol !== symbol)) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/70 backdrop-blur-[2px] z-30 gap-2">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              <p className="text-xs text-muted-foreground font-medium">Chargement des données du marché...</p>
+              <p className="text-xs text-muted-foreground font-medium">
+                {isEnglish ? `Loading ${symbolName || symbol}...` : `Chargement de ${symbolName || symbol}...`}
+              </p>
             </div>
           )}
-          {loading && hasLoadedOnceRef.current && (
+          {loading && hasLoadedOnceRef.current && (!candlesSymbol || !symbol || candlesSymbol === symbol) && (
             <div className="absolute top-12 right-3 z-30 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/90 backdrop-blur px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm pointer-events-none">
               <Loader2 className="h-3 w-3 animate-spin text-primary" />
               <span>{timeframe}…</span>

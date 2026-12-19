@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search, Plus, ChevronDown, Bell, RotateCcw, Undo2, Redo2,
   Settings, Maximize2, Minimize2, Camera, Lightbulb, X, Check,
@@ -917,10 +918,10 @@ export default function TradingViewNavbar({
       )}
 
       {/* ==================== DROPDOWN 5: TIMEFRAMES ==================== */}
-      {tfMenuOpen && (
+      {tfMenuOpen && typeof document !== 'undefined' && createPortal(
         <div
           data-chart-dropdown
-          className="fixed z-[120] left-2 sm:left-[130px] w-60 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-100"
+          className="fixed z-[9999] left-2 sm:left-[130px] w-64 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-100"
           style={{ top: '46px' }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -939,7 +940,7 @@ export default function TradingViewNavbar({
                   type="button"
                   title={fullTitle}
                   onClick={() => { onSelectTimeframe?.(key); setTfMenuOpen(false); }}
-                  className={`h-8 px-1 rounded-md text-[11px] font-semibold transition-colors ${
+                  className={`h-8 px-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                     isAct ? 'bg-foreground text-background font-bold' : 'hover:bg-muted text-foreground'
                   }`}
                 >
@@ -948,7 +949,8 @@ export default function TradingViewNavbar({
               );
             })}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ==================== DROPDOWN 6: CANDLE STYLES (EXACT TRADINGVIEW) ==================== */}
@@ -1256,14 +1258,20 @@ export default function TradingViewNavbar({
       )}
 
       {/* ==================== MODAL 2: SYMBOL SEARCH & PROVIDERS ==================== */}
-      {symbolModalOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 backdrop-blur-xs p-3" onClick={() => setSymbolModalOpen(false)}>
-          <div className="w-full max-w-2xl rounded-2xl border bg-card text-card-foreground shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2 px-4 py-3 border-b">
+      {symbolModalOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          data-chart-dropdown
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 backdrop-blur-xs p-3"
+          onClick={() => setSymbolModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[85dvh] flex flex-col rounded-2xl border bg-card text-card-foreground shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 px-4 py-3 border-b shrink-0">
               <Search className="h-4 w-4 text-muted-foreground" />
               <input
                 type="text"
-                autoFocus
                 value={symbolQuery}
                 onChange={(e) => setSymbolQuery(e.target.value)}
                 placeholder={isEn ? 'Search symbol (e.g. EURUSD, XAUUSD, BTCUSD...)' : 'Rechercher une paire (ex: EURUSD, XAUUSD, BTCUSD...)'}
@@ -1275,13 +1283,13 @@ export default function TradingViewNavbar({
               <button type="button" onClick={() => setSymbolModalOpen(false)} className="p-1 rounded-lg hover:bg-muted"><X className="h-4 w-4" /></button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 px-4 py-2 border-b bg-muted/20">
+            <div className="flex flex-wrap items-center gap-1.5 px-4 py-2 border-b bg-muted/20 shrink-0">
               {['ALL', 'FOREX', 'METAL', 'INDEX', 'CRYPTO', 'SYNTHETIC'].map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setSymbolCatFilter(cat)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors ${
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                     symbolCatFilter === cat ? 'bg-foreground text-background' : 'bg-muted hover:bg-muted/80 text-foreground'
                   }`}
                 >
@@ -1298,7 +1306,7 @@ export default function TradingViewNavbar({
               </select>
             </div>
 
-            <div className="max-h-[60vh] overflow-y-auto divide-y divide-border/40">
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/40">
               {/* Tous les marchés disponibles en premier pour ouverture immédiate */}
               <div className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/30">
                 {isEn ? 'All Markets' : 'Tous les marchés'}
@@ -1367,18 +1375,22 @@ export default function TradingViewNavbar({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ==================== MODAL 4: COMPARE OR ADD SYMBOL (+) ==================== */}
-      {compareModalOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 backdrop-blur-xs p-3" onClick={() => setCompareModalOpen(false)}>
-          <div className="w-full max-w-xl rounded-2xl border bg-card text-card-foreground shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2 px-4 py-3 border-b">
+      {compareModalOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          data-chart-dropdown
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 backdrop-blur-xs p-3"
+          onClick={() => setCompareModalOpen(false)}
+        >
+          <div className="w-full max-w-xl max-h-[85dvh] flex flex-col rounded-2xl border bg-card text-card-foreground shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 px-4 py-3 border-b shrink-0">
               <Search className="h-4 w-4 text-muted-foreground" />
               <input
                 type="text"
-                autoFocus
                 value={compareQuery}
                 onChange={(e) => setCompareQuery(e.target.value)}
                 placeholder="Symbol, ISIN, or CUSIP"
@@ -1386,10 +1398,10 @@ export default function TradingViewNavbar({
               />
               <button type="button" onClick={() => setCompareModalOpen(false)} className="p-1 rounded-lg hover:bg-muted"><X className="h-4 w-4" /></button>
             </div>
-            <div className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            <div className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground shrink-0">
               RECENT SYMBOLS
             </div>
-            <div className="max-h-[55vh] overflow-y-auto divide-y divide-border/40">
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/40">
               {RECENT_COMPARE_SYMBOLS.concat(normalizedSymbols)
                 .filter((item, idx, arr) => arr.findIndex((x) => x.short === item.short) === idx)
                 .filter((item) => !compareQuery.trim() || item.short.toLowerCase().includes(compareQuery.toLowerCase()) || item.name.toLowerCase().includes(compareQuery.toLowerCase()))
@@ -1429,7 +1441,8 @@ export default function TradingViewNavbar({
                 ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ==================== MODAL 7: INDICATORS & TEMPLATES ==================== */}
