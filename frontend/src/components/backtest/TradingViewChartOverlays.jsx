@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import {
   Bookmark, Bell, Layers, Calendar, Newspaper, MessageSquare,
-  HelpCircle, X, Trash2, Eye, Sparkles, LayoutGrid, ChevronDown,
+  HelpCircle, X, Trash2, Eye, Sparkles, LayoutGrid, ChevronDown, Star,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguageStore } from '../../store/languageStore';
+import {
+  loadFavoriteMarkets,
+  toggleFavoriteMarket,
+  isFavoriteMarket,
+  subscribeFavoriteMarkets,
+} from '../../lib/favoriteMarkets';
+import { demoApi } from '../../lib/demoApi';
 
 const TIME_RANGES = [
   { key: '1D', bars: 24 },
@@ -226,6 +233,20 @@ export function TradingViewRightBar({
   const { language } = useLanguageStore();
   const isEn = language === 'en';
   const [drawer, setDrawer] = useState(null); // 'watchlist' | 'alerts' | 'objects' | null
+  const [watchlistFilter, setWatchlistFilter] = useState('favorites'); // 'favorites' | 'all'
+  const [favoriteMarkets, setFavoriteMarkets] = useState(() => loadFavoriteMarkets(['EURUSD', 'GBPUSD', 'XAUUSD', 'BTCUSD', 'R_75']));
+
+  useEffect(() => subscribeFavoriteMarkets(setFavoriteMarkets), []);
+
+  const handleToggleFav = (sym, e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const { favorites: nextFavs, added } = toggleFavoriteMarket(sym, ['EURUSD', 'GBPUSD', 'XAUUSD', 'BTCUSD', 'R_75']);
+    setFavoriteMarkets(nextFavs);
+    demoApi.updateWatchlist(sym, added ? 'add' : 'remove').catch(() => {});
+  };
 
   useEffect(() => {
     const onOpenObjTree = () => setDrawer('objects');
@@ -255,28 +276,74 @@ export function TradingViewRightBar({
 
           <div className="flex-1 overflow-y-auto p-2 space-y-1 text-xs">
             {drawer === 'watchlist' && (
-              symbols.length === 0 ? (
-                <p className="text-muted-foreground text-center py-4">{isEn ? 'No symbols' : 'Aucun symbole'}</p>
-              ) : (
-                symbols.map((s) => {
-                  const short = String(s.name || s.symbol).replace(/\s*\/\s*/g, '').replace(/^frx/i, '').replace(/^cry/i, '').toUpperCase();
-                  const normKey = (v) => String(v || '').replace(/^(frx|cry)/i, '').replace(/[\/\s_-]/g, '').toUpperCase();
-                  const isActive = normKey(s.symbol) === normKey(symbol);
-                  return (
-                    <button
-                      key={s.symbol}
-                      type="button"
-                      onClick={() => onSelectSymbol?.(s.symbol)}
-                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors ${
-                        isActive ? 'bg-primary/15 text-primary font-bold' : 'hover:bg-muted'
-                      }`}
-                    >
-                      <span>{short}</span>
-                      <span className="text-[10px] text-muted-foreground uppercase">{s.category || 'FX'}</span>
-                    </button>
-                  );
-                })
-              )
+              <>
+                <div className="grid grid-cols-2 gap-1 mb-2 p-0.5 rounded-lg bg-muted/60">
+                  <button
+                    type="button"
+                    onClick={() => setWatchlistFilter('favorites')}
+                    className={`inline-flex items-center justify-center gap-1 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                      watchlistFilter === 'favorites' ? 'bg-amber-500 text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <Star className={`h-3 w-3 ${watchlistFilter === 'favorites' ? 'fill-white text-white' : 'fill-amber-400 text-amber-400'}`} />
+                    <span>{isEn ? 'Favorites' : 'Favoris'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWatchlistFilter('all')}
+                    className={`py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                      watchlistFilter === 'all' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {isEn ? 'All' : 'Tous'} ({symbols.length})
+                  </button>
+                </div>
+                {(() => {
+                  const list = watchlistFilter === 'favorites'
+                    ? symbols.filter((s) => isFavoriteMarket(s.symbol, favoriteMarkets))
+                    : symbols;
+                  if (list.length === 0) {
+                    return (
+                      <p className="text-muted-foreground text-center py-4 px-2 text-[11px]">
+                        {watchlistFilter === 'favorites'
+                          ? (isEn ? 'No favorites yet. Switch to "All" and click ★ on any pair.' : 'Aucun favori. Passez sur « Tous » et cliquez sur ★ sur vos paires.')
+                          : (isEn ? 'No symbols' : 'Aucun symbole')}
+                      </p>
+                    );
+                  }
+                  return list.map((s) => {
+                    const short = String(s.name || s.symbol).replace(/\s*\/\s*/g, '').replace(/^frx/i, '').replace(/^cry/i, '').toUpperCase();
+                    const normKey = (v) => String(v || '').replace(/^(frx|cry)/i, '').replace(/[\/\s_-]/g, '').toUpperCase();
+                    const isActive = normKey(s.symbol) === normKey(symbol);
+                    const isFav = isFavoriteMarket(s.symbol, favoriteMarkets);
+                    return (
+                      <div
+                        key={s.symbol}
+                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg transition-colors ${
+                          isActive ? 'bg-primary/15 text-primary font-bold' : 'hover:bg-muted'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => handleToggleFav(s.symbol, e)}
+                          title={isFav ? (isEn ? 'Remove favorite' : 'Retirer des favoris') : (isEn ? 'Add favorite' : 'Ajouter aux favoris')}
+                          className="p-0.5 rounded hover:bg-background/60 cursor-pointer shrink-0"
+                        >
+                          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground hover:text-amber-400'}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSelectSymbol?.(s.symbol)}
+                          className="flex-1 flex items-center justify-between text-left cursor-pointer min-w-0"
+                        >
+                          <span className="truncate">{short}</span>
+                          <span className="text-[10px] text-muted-foreground uppercase ml-1 shrink-0">{s.category || 'FX'}</span>
+                        </button>
+                      </div>
+                    );
+                  });
+                })()}
+              </>
             )}
 
             {drawer === 'alerts' && (

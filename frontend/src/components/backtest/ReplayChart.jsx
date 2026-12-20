@@ -173,7 +173,7 @@ export default function ReplayChart({
     setOpen: setStyleModalOpen,
   } = useChartStyles(chartRef);
 
-  const overlayManager = useChartOverlayManager(chartRef, containerRef, { symbol: symbolName || symbol || 'REPLAY', timeframe, alertsManager });
+  const overlayManager = useChartOverlayManager(chartRef, containerRef, { symbol: symbol || symbolName || 'REPLAY', timeframe, alertsManager });
   const restoreDrawingsRef = useRef(overlayManager.restoreDrawings);
   restoreDrawingsRef.current = overlayManager.restoreDrawings;
   const saveDrawingsRef = useRef(overlayManager.saveDrawings);
@@ -857,8 +857,10 @@ export default function ReplayChart({
     if (!sameSymbol) {
       activeReplayTimeRef.current = null;
       lastSymbolRef.current = symbol;
+      try { chart.removeOverlay({ groupId: 'draw' }); } catch (_) {}
       resetPriceY(chart);
     }
+    chart._lfxDataSymbol = symbol || symbolName || 'REPLAY';
 
     const resumeTs = (sameSymbol && !pendingCutToStartRef.current) ? activeReplayTimeRef.current : null;
 

@@ -15,6 +15,13 @@ import {
   saveStoredChartStyles, getStoredChartStyles,
 } from './chartShared';
 import { useLanguageStore } from '../../store/languageStore';
+import {
+  loadFavoriteMarkets,
+  toggleFavoriteMarket,
+  isFavoriteMarket,
+  subscribeFavoriteMarkets,
+} from '../../lib/favoriteMarkets';
+import { demoApi } from '../../lib/demoApi';
 
 // Liste des fournisseurs de marché affichés dans la recherche de symbole (style TradingView)
 const SYMBOL_PROVIDERS = [
@@ -221,6 +228,19 @@ export default function TradingViewNavbar({
   const [symbolQuery, setSymbolQuery] = useState('');
   const [symbolCatFilter, setSymbolCatFilter] = useState('ALL');
   const [sourceFilter, setSourceFilter] = useState('All sources');
+  const [favoriteMarkets, setFavoriteMarkets] = useState(() => loadFavoriteMarkets(['EURUSD', 'GBPUSD', 'XAUUSD', 'BTCUSD', 'R_75']));
+
+  useEffect(() => subscribeFavoriteMarkets(setFavoriteMarkets), []);
+
+  const handleToggleFavoriteMarket = (sym, e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const { favorites: nextFavs, added } = toggleFavoriteMarket(sym, ['EURUSD', 'GBPUSD', 'XAUUSD', 'BTCUSD', 'R_75']);
+    setFavoriteMarkets(nextFavs);
+    demoApi.updateWatchlist(sym, added ? 'add' : 'remove').catch(() => {});
+  };
 
   const [switchMenuOpen, setSwitchMenuOpen] = useState(false);
   const [analysisModal, setAnalysisModal] = useState(null); // 'technicals' | 'seasonals' | 'news' | 'community' | null
@@ -1284,18 +1304,31 @@ export default function TradingViewNavbar({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 px-4 py-2 border-b bg-muted/20 shrink-0">
-              {['ALL', 'FOREX', 'METAL', 'INDEX', 'CRYPTO', 'SYNTHETIC'].map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSymbolCatFilter(cat)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                    symbolCatFilter === cat ? 'bg-foreground text-background' : 'bg-muted hover:bg-muted/80 text-foreground'
-                  }`}
-                >
-                  {cat === 'ALL' ? (isEn ? 'All' : 'Tous') : cat}
-                </button>
-              ))}
+              {['FAVORITES', 'ALL', 'FOREX', 'METAL', 'INDEX', 'CRYPTO', 'SYNTHETIC'].map((cat) => {
+                const favCount = cat === 'FAVORITES'
+                  ? normalizedSymbols.filter((s) => isFavoriteMarket(s.symbol, favoriteMarkets)).length
+                  : 0;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSymbolCatFilter(cat)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                      symbolCatFilter === cat
+                        ? (cat === 'FAVORITES' ? 'bg-amber-500 text-white' : 'bg-foreground text-background')
+                        : 'bg-muted hover:bg-muted/80 text-foreground'
+                    }`}
+                  >
+                    {cat === 'FAVORITES' ? (
+                      <>
+                        <Star className={`h-3 w-3 ${symbolCatFilter === cat ? 'fill-white text-white' : 'fill-amber-400 text-amber-400'}`} />
+                        <span>{isEn ? 'Favorites' : 'Favoris'}</span>
+                        <span className="text-[10px] opacity-80">({favCount})</span>
+                      </>
+                    ) : cat === 'ALL' ? (isEn ? 'All' : 'Tous') : cat}
+                  </button>
+                );
+              })}
               <select
                 value={sourceFilter}
                 onChange={(e) => setSourceFilter(e.target.value)}
@@ -1309,38 +1342,69 @@ export default function TradingViewNavbar({
             <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/40">
               {/* Tous les marchés disponibles en premier pour ouverture immédiate */}
               <div className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/30">
-                {isEn ? 'All Markets' : 'Tous les marchés'}
+                {symbolCatFilter === 'FAVORITES'
+                  ? (isEn ? 'Favorite Markets' : 'Marchés préférés')
+                  : (isEn ? 'All Markets' : 'Tous les marchés')}
               </div>
-              {normalizedSymbols
-                .filter((s) => {
-                  if (symbolCatFilter !== 'ALL' && s.category !== symbolCatFilter) return false;
+              {(() => {
+                const filteredList = normalizedSymbols.filter((s) => {
+                  if (symbolCatFilter === 'FAVORITES') {
+                    if (!isFavoriteMarket(s.symbol, favoriteMarkets)) return false;
+                  } else if (symbolCatFilter !== 'ALL' && s.category !== symbolCatFilter) {
+                    return false;
+                  }
                   if (!symbolQuery.trim()) return true;
                   const q = symbolQuery.toLowerCase();
                   return s.short.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.symbol.toLowerCase().includes(q);
-                })
-                .map((s) => {
-                  const isActive = canonicalMarketKey(s.symbol) === canonicalMarketKey(symbol);
+                });
+                if (filteredList.length === 0) {
                   return (
-                    <button
+                    <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+                      {symbolCatFilter === 'FAVORITES'
+                        ? (isEn
+                          ? 'No favorite markets yet. Click the star icon next to any market in any category to add it here.'
+                          : 'Aucun marché préféré pour le moment. Cliquez sur l’étoile ★ devant une paire dans n’importe quelle catégorie pour l’ajouter ici.')
+                        : (isEn ? 'No matching markets.' : 'Aucun marché trouvé.')}
+                    </div>
+                  );
+                }
+                return filteredList.map((s) => {
+                  const isActive = canonicalMarketKey(s.symbol) === canonicalMarketKey(symbol);
+                  const isFav = isFavoriteMarket(s.symbol, favoriteMarkets);
+                  return (
+                    <div
                       key={s.symbol}
-                      type="button"
-                      onClick={() => {
-                        onSelectSymbol?.(s.symbol);
-                        setSymbolModalOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/60 text-left transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between px-3 py-2 hover:bg-muted/60 transition-colors ${
                         isActive ? 'bg-primary/10' : ''
                       }`}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-xs font-bold text-foreground">{s.short}</span>
-                        <span className="text-[11px] text-muted-foreground">{s.name}</span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-semibold">{s.category}</span>
-                      </div>
-                      {selectedSource && <span className="text-xs text-muted-foreground">{selectedSource}</span>}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleFavoriteMarket(s.symbol, e)}
+                        title={isFav ? (isEn ? 'Remove from favorites' : 'Retirer des favoris') : (isEn ? 'Add to favorites' : 'Ajouter aux favoris')}
+                        className="p-1.5 mr-1 rounded-md hover:bg-muted cursor-pointer shrink-0"
+                      >
+                        <Star className={`h-4 w-4 transition-colors ${isFav ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground hover:text-amber-400'}`} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectSymbol?.(s.symbol);
+                          setSymbolModalOpen(false);
+                        }}
+                        className="flex-1 flex items-center justify-between text-left py-0.5 cursor-pointer min-w-0"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-xs font-bold text-foreground shrink-0">{s.short}</span>
+                          <span className="text-[11px] text-muted-foreground truncate">{s.name}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-semibold shrink-0">{s.category}</span>
+                        </div>
+                        {selectedSource && <span className="text-xs text-muted-foreground ml-2 shrink-0">{selectedSource}</span>}
+                      </button>
+                    </div>
                   );
-                })}
+                });
+              })()}
 
               {/* Fournisseurs pour la paire courante */}
               {(symbolCatFilter === 'ALL' && (symbolQuery.trim() === '' || shortSymbol.includes(symbolQuery.toUpperCase()))) && (

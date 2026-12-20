@@ -6,6 +6,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LineChart, ShoppingCart, List, Clock, History as HistoryIcon, Star, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { demoApi, DEMO_CATEGORIES, DEFAULT_DEMO_INSTRUMENTS } from '../lib/demoApi';
+import {
+  loadLastMarket,
+  saveLastMarket,
+  loadFavoriteMarkets,
+  saveFavoriteMarkets,
+  toggleFavoriteMarket,
+  subscribeFavoriteMarkets,
+  canonicalFavoriteKey,
+} from '../lib/favoriteMarkets';
 import { useMarketSocket } from '../hooks/useMarketSocket';
 import AccountHeader from '../components/trading-demo/AccountHeader';
 import Watchlist from '../components/trading-demo/Watchlist';
@@ -85,14 +94,23 @@ export default function TradingDemo() {
 
   const [account, setAccount] = useState(null);
   const [instruments, setInstruments] = useState(DEFAULT_DEMO_INSTRUMENTS);
-  const [favorites, setFavorites] = useState(['EURUSD', 'GBPUSD', 'XAUUSD', 'BTCUSD', 'R_75']);
+  const [favorites, setFavorites] = useState(() => loadFavoriteMarkets(['EURUSD', 'GBPUSD', 'XAUUSD', 'BTCUSD', 'R_75']));
   const [positions, setPositions] = useState([]);
   const [orders, setOrders] = useState([]);
   const [trades, setTrades] = useState([]);
 
   const [cat, setCat] = useState('FOREX');
-  const [selected, setSelected] = useState('EURUSD');
-  const [timeframe, setTimeframe] = useState('H1');
+  const initialDemoMarket = useMemo(() => loadLastMarket('demo', 'EURUSD', 'H1'), []);
+  const [selected, setSelected] = useState(initialDemoMarket.symbol);
+  const [timeframe, setTimeframe] = useState(initialDemoMarket.timeframe);
+
+  useEffect(() => {
+    saveLastMarket('demo', selected, timeframe);
+  }, [selected, timeframe]);
+
+  useEffect(() => {
+    return subscribeFavoriteMarkets((nextFavs) => setFavorites(nextFavs));
+  }, []);
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState('chart');
   const [closeTarget, setCloseTarget] = useState(null);
@@ -137,7 +155,9 @@ export default function TradingDemo() {
     try {
       const wl = await demoApi.watchlist();
       if (Array.isArray(wl?.symbols) && wl.symbols.length > 0) {
-        setFavorites(wl.symbols);
+        const local = loadFavoriteMarkets([]);
+        const merged = Array.from(new Set([...local, ...wl.symbols.map(canonicalFavoriteKey)]));
+        setFavorites(saveFavoriteMarkets(merged));
       }
     } catch (_) {}
   };
@@ -162,7 +182,11 @@ export default function TradingDemo() {
   const doEdit = async (body) => { try { await demoApi.updatePosition(editTarget.id, body); toast.success('SL/TP mis à jour'); setEditTarget(null); await refresh(); } catch (e) { toast.error(e.response?.data?.message || 'Échec'); } };
   const cancelOrder = async (o) => { try { await demoApi.cancelPending(o.id); toast.success('Ordre annulé'); await refresh(); } catch (e) { toast.error('Échec'); } };
   const toggleFav = async (symbol, isFav) => {
-    try { const r = await demoApi.updateWatchlist(symbol, isFav ? 'remove' : 'add'); setFavorites(r.symbols || []); } catch (e) { toast.error('Échec favori'); }
+    const { favorites: nextLocal } = toggleFavoriteMarket(symbol, ['EURUSD', 'GBPUSD', 'XAUUSD', 'BTCUSD', 'R_75']);
+    setFavorites(nextLocal);
+    try {
+      await demoApi.updateWatchlist(symbol, isFav ? 'remove' : 'add');
+    } catch (_) {}
   };
   const resetAccount = async () => { try { const r = await demoApi.reset(); setAccount(r.account); await refresh(); await loadHistory(); toast.success('Compte démo réinitialisé'); } catch (e) { toast.error('Échec'); } };
 

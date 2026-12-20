@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Crosshair, Slash, AlignJustify, TrendingUp, Paintbrush, Type, Heart,
   Sparkles, Ruler, ZoomIn, Magnet, Lock, Unlock, Eye, EyeOff, Trash2,
-  ChevronRight, Eraser, MousePointer, Circle, Check,
+  ChevronRight, Eraser, MousePointer, Circle, Check, Star, GripVertical,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguageStore } from '../../store/languageStore';
+import { useDraggableToolbar } from './useDraggableToolbar';
 
 // ---- Données complètes : Icônes, Emojis & Stickers TradingView ----
 const TV_ICONS_DATA = {
@@ -84,7 +86,7 @@ const SIDEBAR_GROUPS = [
           { id: 'dot', label: 'Dot', type: 'cursor' },
           { id: 'arrow_cursor', label: 'Arrow', type: 'cursor' },
           { id: 'demonstration', label: 'Demonstration', type: 'cursor' },
-          { id: 'eraser', label: 'Eraser', type: 'eraser' },
+          { id: 'eraser', label: 'Eraser', shortcut: 'Alt + E', type: 'eraser' },
         ],
       },
     ],
@@ -200,8 +202,8 @@ const SIDEBAR_GROUPS = [
       {
         title: 'FORECASTING',
         items: [
-          { id: 'positionLong', label: 'Long position', overlay: 'positionLong' },
-          { id: 'positionShort', label: 'Short position', overlay: 'positionShort' },
+          { id: 'positionLong', label: 'Long position', shortcut: 'Alt + L', overlay: 'positionLong' },
+          { id: 'positionShort', label: 'Short position', shortcut: 'Alt + S', overlay: 'positionShort' },
           { id: 'positionForecast', label: 'Position forecast', overlay: 'positionLong' },
           { id: 'barsPattern', label: 'Bars pattern', overlay: 'rect' },
           { id: 'ghostFeed', label: 'Ghost feed', overlay: 'path' },
@@ -233,8 +235,8 @@ const SIDEBAR_GROUPS = [
       {
         title: 'BRUSHES',
         items: [
-          { id: 'brush', label: 'Brush', overlay: 'brush' },
-          { id: 'highlighter', label: 'Highlighter', overlay: 'highlighter' },
+          { id: 'brush', label: 'Brush', shortcut: 'Alt + B', overlay: 'brush' },
+          { id: 'highlighter', label: 'Highlighter', shortcut: 'Alt + G', overlay: 'highlighter' },
         ],
       },
       {
@@ -249,9 +251,9 @@ const SIDEBAR_GROUPS = [
       {
         title: 'SHAPES',
         items: [
-          { id: 'rect', label: 'Rectangle', shortcut: 'Alt + Shift + R', overlay: 'rect' },
+          { id: 'rect', label: 'Rectangle', shortcut: 'Alt + R', overlay: 'rect' },
           { id: 'rotatedRect', label: 'Rotated rectangle', overlay: 'rect' },
-          { id: 'path', label: 'Path', overlay: 'path' },
+          { id: 'path', label: 'Path', shortcut: 'Alt + P', overlay: 'path' },
           { id: 'circleOverlay', label: 'Circle', overlay: 'circleOverlay' },
           { id: 'ellipse', label: 'Ellipse', overlay: 'circleOverlay' },
           { id: 'polyline', label: 'Polyline', overlay: 'path' },
@@ -268,7 +270,7 @@ const SIDEBAR_GROUPS = [
       {
         title: 'TEXT AND NOTES',
         items: [
-          { id: 'text', label: 'Text', overlay: 'text', extendData: { isNew: true, text: '' } },
+          { id: 'text', label: 'Text', shortcut: 'Alt + X', overlay: 'text', extendData: { isNew: true, text: '' } },
           { id: 'note', label: 'Note', overlay: 'text', extendData: { isNew: true, text: 'Note' } },
           { id: 'priceNote', label: 'Price note', overlay: 'priceLine' },
           { id: 'pin', label: 'Pin', overlay: 'arrowMarker' },
@@ -515,6 +517,54 @@ export default function TradingViewSidebar({
   });
 
   const sidebarRef = useRef(null);
+  const favBarRef = useRef(null);
+  const { handleProps: favHandleProps, wrapperProps: favWrapperProps } = useDraggableToolbar(favBarRef);
+
+  const DEFAULT_FAV_TOOLS = ['segment', 'horizontalStraightLine', 'rect', 'fibonacciLine', 'positionLong', 'positionShort', 'brush', 'path', 'text'];
+  const [favToolIds, setFavToolIds] = useState(() => {
+    try {
+      const raw = localStorage.getItem('lfx_fav_drawing_tools_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_) {}
+    return DEFAULT_FAV_TOOLS;
+  });
+  const [showFavBar, setShowFavBar] = useState(() => {
+    try {
+      const v = localStorage.getItem('lfx_show_fav_tools_bar_v1');
+      return v === null ? true : v === '1';
+    } catch (_) { return true; }
+  });
+
+  const allToolItemsMap = React.useMemo(() => {
+    const map = new Map();
+    SIDEBAR_GROUPS.forEach((g) => {
+      g.sections?.forEach((sec) => {
+        sec.items?.forEach((it) => map.set(it.id, { item: it, groupId: g.id }));
+      });
+    });
+    return map;
+  }, []);
+
+  const toggleFavTool = (toolId, e) => {
+    e?.stopPropagation?.();
+    setFavToolIds((prev) => {
+      const exists = prev.includes(toolId);
+      const next = exists ? prev.filter((id) => id !== toolId) : [...prev, toolId];
+      try { localStorage.setItem('lfx_fav_drawing_tools_v1', JSON.stringify(next)); } catch (_) {}
+      return next;
+    });
+  };
+
+  const toggleShowFavBar = () => {
+    setShowFavBar((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('lfx_show_fav_tools_bar_v1', next ? '1' : '0'); } catch (_) {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     const onDocClick = (e) => {
@@ -525,6 +575,66 @@ export default function TradingViewSidebar({
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
+
+  const handleSelectToolRef = useRef(null);
+
+  // Raccourcis clavier style TradingView (Alt+T, Alt+H, Alt+J, Alt+V, Alt+C, Alt+F, Alt+R, Alt+B, Alt+G, Alt+P, Alt+L, Alt+S, Alt+X, Alt+M, Alt+E, Esc, Ctrl+Z/Y)
+  useEffect(() => {
+    const SHORTCUT_MAP = {
+      t: 'segment',
+      h: 'horizontalStraightLine',
+      j: 'horizontalRayLine',
+      v: 'verticalStraightLine',
+      c: 'crossLine',
+      f: 'fibonacciLine',
+      r: 'rect',
+      b: 'brush',
+      g: 'highlighter',
+      p: 'path',
+      l: 'positionLong',
+      s: 'positionShort',
+      x: 'text',
+      e: 'eraser',
+    };
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+      const key = String(e.key || '').toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (key === 'z' && !e.shiftKey) {
+          if (overlayManager?.undoDrawing?.()) e.preventDefault();
+          return;
+        }
+        if (key === 'y' || (key === 'z' && e.shiftKey)) {
+          if (overlayManager?.redoDrawing?.()) e.preventDefault();
+          return;
+        }
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (key === 'm') {
+          e.preventDefault();
+          overlayManager?.setEraserMode?.(false);
+          overlayManager?.createDrawing?.('measureRange');
+          toast.info(isEn ? 'Measure (Alt+M)' : 'Mesure (Alt+M)');
+          return;
+        }
+        const toolId = SHORTCUT_MAP[key];
+        if (toolId) {
+          const entry = allToolItemsMap.get(toolId);
+          if (entry) {
+            e.preventDefault();
+            handleSelectToolRef.current?.(entry.item, entry.groupId);
+          }
+        }
+      } else if (key === 'escape') {
+        setOpenMenu(null);
+        setActiveSlot('cursor');
+        overlayManager?.setEraserMode?.(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [allToolItemsMap, overlayManager, isEn]);
 
   const handleSelectTool = (item, slotId = null) => {
     setOpenMenu(null);
@@ -555,9 +665,16 @@ export default function TradingViewSidebar({
     if (item.overlay) {
       overlayManager?.setEraserMode?.(false);
       overlayManager?.createDrawing?.(item.overlay, item.extendData ? { extendData: item.extendData } : {});
-      toast.info(`${item.label} ${isEn ? 'active — click & drag on chart' : 'activé — cliquez sur le graphique pour placer'}`);
+      if (item.overlay === 'brush' || item.overlay === 'highlighter') {
+        toast.info(`${item.label} — ${isEn ? 'Hold left click & drag to draw, release to stop' : 'Maintenez clic gauche et glissez pour dessiner, relâchez pour arrêter'}`);
+      } else if (item.overlay === 'path') {
+        toast.info(`${item.label} — ${isEn ? 'Click to place points, double-click to finish' : 'Cliquez pour placer les points, double-cliquez pour terminer'}`);
+      } else {
+        toast.info(`${item.label} ${isEn ? 'active — click & drag on chart' : 'activé — cliquez sur le graphique pour placer'}`);
+      }
     }
   };
+  handleSelectToolRef.current = handleSelectTool;
 
   const handlePlaceIconOrEmoji = (iconChar, isSticker = false, bgColor = '#2563eb') => {
     setOpenMenu(null);
@@ -810,6 +927,15 @@ export default function TradingViewSidebar({
         <Trash2 className="h-5 w-5" />
       </SidebarBtn>
 
+      {/* 17. Barre de raccourcis d'outils favoris (Étoile TradingView) */}
+      <SidebarBtn
+        active={showFavBar && favToolIds.length > 0}
+        onClick={toggleShowFavBar}
+        title={isEn ? 'Show/Hide Favorite Drawing Tools Bar' : 'Afficher/Masquer la barre de raccourcis d’outils favoris'}
+      >
+        <Star className={`h-4 w-4 ${showFavBar && favToolIds.length > 0 ? 'fill-amber-400 text-amber-400' : ''}`} />
+      </SidebarBtn>
+
       {/* ==================== POPOVERS DES SOUS-MENUS ==================== */}
       {/* Popover Groupes 1 à 7 */}
       {SIDEBAR_GROUPS.map((grp) => openMenu === grp.id && (
@@ -826,20 +952,37 @@ export default function TradingViewSidebar({
                   {sec.title}
                 </div>
               )}
-              {sec.items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectTool(item, grp.id)}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-left transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <ToolMenuIcon id={item.id} />
-                    <span className="font-medium truncate">{item.label}</span>
-                  </span>
-                  {item.shortcut && <span className="text-[10px] text-muted-foreground font-mono shrink-0">{item.shortcut}</span>}
-                </button>
-              ))}
+              {sec.items.map((item) => {
+                const isFav = favToolIds.includes(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className="w-full flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg hover:bg-muted transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTool(item, grp.id)}
+                      className="flex-1 flex items-center justify-between gap-2 px-1 py-0.5 text-left min-w-0 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <ToolMenuIcon id={item.id} />
+                        <span className="font-medium truncate">{item.label}</span>
+                      </span>
+                      {item.shortcut && <span className="text-[10px] text-muted-foreground font-mono shrink-0">{item.shortcut}</span>}
+                    </button>
+                    {item.overlay && (
+                      <button
+                        type="button"
+                        onClick={(e) => toggleFavTool(item.id, e)}
+                        title={isFav ? (isEn ? 'Remove from shortcuts bar' : 'Retirer des raccourcis') : (isEn ? 'Add to shortcuts bar' : 'Ajouter aux raccourcis')}
+                        className="p-1 rounded hover:bg-background/70 shrink-0 cursor-pointer"
+                      >
+                        <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/60 hover:text-amber-400'}`} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ))}
           {grp.id === 'cursor' && (
@@ -1162,6 +1305,54 @@ export default function TradingViewSidebar({
             {alwaysRemoveDrawings && <Check className="h-3.5 w-3.5" />}
           </button>
         </div>
+      )}
+
+      {/* ==================== BARRE FLOTTANTE DE RACCOURCIS D'OUTILS FAVORIS (TRADINGVIEW) ==================== */}
+      {showFavBar && favToolIds.length > 0 && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={favBarRef}
+          {...favWrapperProps}
+          className="fixed bottom-11 left-1/2 z-[65] select-none max-w-[calc(100vw-88px)]"
+        >
+          <div className="flex items-center gap-0.5 rounded-xl border border-border/80 bg-card/95 backdrop-blur-md shadow-xl px-1 py-1 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              {...favHandleProps}
+              title={isEn ? 'Move shortcuts toolbar' : 'Déplacer la barre de raccourcis'}
+              className="flex items-center justify-center h-7 w-5 text-muted-foreground/75 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
+            >
+              <GripVertical className="h-3.5 w-3.5" />
+            </button>
+            {favToolIds.map((id) => {
+              const entry = allToolItemsMap.get(id);
+              if (!entry) return null;
+              const { item, groupId } = entry;
+              const isAct = activeSlot === groupId && activeTools[groupId]?.id === item.id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectTool(item, groupId)}
+                  title={`${item.label}${item.shortcut ? ` (${item.shortcut})` : ''}`}
+                  className={`flex items-center justify-center h-7 w-7 rounded-lg transition-colors shrink-0 cursor-pointer ${
+                    isAct ? 'bg-foreground text-background shadow-xs' : 'text-foreground/85 hover:bg-muted hover:text-foreground'
+                  }`}
+                >
+                  {item.id === 'positionLong' || item.id === 'positionShort' ? (
+                    <span className="text-[11px] font-extrabold leading-none border-y border-current px-0.5">
+                      {item.id === 'positionShort' ? 'S' : 'L'}
+                    </span>
+                  ) : item.id === 'text' ? (
+                    <Type className="h-4 w-4" />
+                  ) : (
+                    <ToolMenuIcon id={item.id} />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

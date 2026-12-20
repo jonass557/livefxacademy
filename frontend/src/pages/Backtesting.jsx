@@ -3,6 +3,7 @@ import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import api from '../lib/api';
 import { generateClientFallbackCandles } from '../lib/demoApi';
+import { loadLastMarket, saveLastMarket } from '../lib/favoriteMarkets';
 import ReplayChart from '../components/backtest/ReplayChart';
 import { Dropdown, ChartErrorBoundary } from '../components/backtest/chartShared';
 import {
@@ -395,15 +396,20 @@ const Backtesting = () => {
   const [form, setForm] = useState(() => {
     const today = new Date();
     const start = new Date(today.getTime() - 90 * 24 * 3600 * 1000);
+    const saved = loadLastMarket('backtest', 'frxEURUSD', 'H1');
     return {
       provider: 'deriv',
-      symbol: 'frxEURUSD',
-      timeframe: 'H1',
+      symbol: saved.symbol || 'frxEURUSD',
+      timeframe: saved.timeframe || 'H1',
       start_date: toInputDate(start),
       position_size: 0.1,
     };
   });
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  useEffect(() => {
+    saveLastMarket('backtest', form.symbol, form.timeframe);
+  }, [form.symbol, form.timeframe]);
 
   const provider = useMemo(() => meta?.providers?.find((p) => p.name === form.provider) || DEFAULT_BACKTEST_META.providers[0], [meta, form.provider]);
   const symbols = useMemo(() => {
