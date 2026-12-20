@@ -234,6 +234,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           if (Array.isArray(fullList) && fullList.length > 0) {
             setChartCandlesData(currentSym, fullList);
           }
+          restoreDrawingsRef.current?.({ forceRebuild: true });
         }
       } catch (err) {
         console.warn('[DemoChart] Erreur chargement historique antérieur:', err.message);
@@ -364,16 +365,13 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
       lastRef.current = preloaded[preloaded.length - 1] || null;
       setChartCandlesData(symbol, preloaded);
       chartRef.current._lfxDataSymbol = symbol;
-      if (!sameSymbol) {
-        try { chartRef.current.removeOverlay({ groupId: 'draw' }); } catch (_) {}
-      }
       chartRef.current.applyNewData(preloaded, true);
       if (!sameSymbol) {
         resetPriceY(chartRef.current);
         chartRef.current.setBarSpace?.(9);
         chartRef.current.scrollToRealTime?.();
       }
-      restoreDrawingsRef.current?.();
+      restoreDrawingsRef.current?.({ forceRebuild: true });
       requestAnimationFrame(() => {
         chartRef.current?.resize();
         restoreDrawingsRef.current?.();
@@ -429,9 +427,6 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           if (!isBackground) {
             setChartCandlesData(symbol, kline);
             chartRef.current._lfxDataSymbol = symbol;
-            if (!sameSymbol) {
-              try { chartRef.current.removeOverlay({ groupId: 'draw' }); } catch (_) {}
-            }
             chartRef.current.applyNewData(kline, true);
             if (!sameSymbol || !preloaded) {
               if (!sameSymbol) resetPriceY(chartRef.current);
@@ -440,7 +435,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             }
             lastRef.current = kline[kline.length - 1] || null;
             try { sessionStorage.setItem(cacheKey, JSON.stringify(kline)); } catch (_) {}
-            restoreDrawingsRef.current?.();
+            restoreDrawingsRef.current?.({ forceRebuild: true });
             requestAnimationFrame(() => {
               chartRef.current?.resize();
               restoreDrawingsRef.current?.();

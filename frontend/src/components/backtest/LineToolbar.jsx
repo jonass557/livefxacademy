@@ -155,9 +155,10 @@ export default function LineToolbar({
   const [templateSaveName, setTemplateSaveName] = useState('');
 
   // Style
+  const defaultWidth = overlay?.name === 'path' ? 2.5 : 2;
   const [lineColor, setLineColor] = useState(ext.lineColor || overlay?.styles?.line?.color || '#2962ff');
   const [lineOpacity, setLineOpacity] = useState(ext.lineOpacity !== undefined ? Number(ext.lineOpacity) : 1);
-  const [lineWidth, setLineWidth] = useState(Number(ext.lineWidth) || overlay?.styles?.line?.size || 1);
+  const [lineWidth, setLineWidth] = useState(Number(ext.lineWidth) || overlay?.styles?.line?.size || defaultWidth);
   const [lineStyle, setLineStyle] = useState(ext.lineStyle || overlay?.styles?.line?.style || 'solid');
   const [extendMode, setExtendMode] = useState(ext.extendMode || 'none');
   const [showMiddlePoint, setShowMiddlePoint] = useState(Boolean(ext.showMiddlePoint));
@@ -191,7 +192,7 @@ export default function LineToolbar({
     const e = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
     setLineColor(e.lineColor || overlay?.styles?.line?.color || '#2962ff');
     setLineOpacity(e.lineOpacity !== undefined ? Number(e.lineOpacity) : 1);
-    setLineWidth(Number(e.lineWidth) || overlay?.styles?.line?.size || 1);
+    setLineWidth(Number(e.lineWidth) || overlay?.styles?.line?.size || (overlay?.name === 'path' ? 2.5 : 2));
     setLineStyle(e.lineStyle || overlay?.styles?.line?.style || 'solid');
     setExtendMode(e.extendMode || 'none');
     setShowMiddlePoint(Boolean(e.showMiddlePoint));

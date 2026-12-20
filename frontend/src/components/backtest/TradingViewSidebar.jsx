@@ -572,9 +572,18 @@ export default function TradingViewSidebar({
         setOpenMenu(null);
       }
     };
+    const onDrawingFinished = () => {
+      if (!overlayManager?.keepDrawing) {
+        setActiveSlot('cursor');
+      }
+    };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, []);
+    window.addEventListener('lfx-drawing-finished', onDrawingFinished);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('lfx-drawing-finished', onDrawingFinished);
+    };
+  }, [overlayManager?.keepDrawing]);
 
   const handleSelectToolRef = useRef(null);
 

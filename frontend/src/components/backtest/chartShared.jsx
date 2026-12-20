@@ -699,14 +699,18 @@ export function ensureCustomOverlaysAndIndicators() {
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
       if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
-      const lineColor = overlay?.styles?.line?.color || '#3b82f6';
+      const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
+      if (ext.hidden) return [];
+      const rawColor = ext.lineColor || overlay?.styles?.line?.color || '#3b82f6';
+      const lineColor = ext.lineColor && ext.lineOpacity !== undefined ? hexToRgba(rawColor, Number(ext.lineOpacity)) : rawColor;
       if (coordinates.length < 2 || overlay.points.length < 2) {
         return makeAnchorDotFigure(coordinates[0], lineColor);
       }
       const [p1, p2] = coordinates;
-      const lineSize = overlay?.styles?.line?.size || 2;
-      const lineStyle = overlay?.styles?.line?.style || 'solid';
-      const dashedValue = overlay?.styles?.line?.dashedValue;
+      const lineSize = Number(ext.lineWidth) || overlay?.styles?.line?.size || 2;
+      const rawStyle = ext.lineStyle || overlay?.styles?.line?.style || 'solid';
+      const lineStyle = rawStyle === 'solid' ? 'solid' : 'dashed';
+      const dashedValue = overlay?.styles?.line?.dashedValue || (rawStyle === 'dotted' ? [2, 3] : rawStyle === 'dashed' ? [6, 4] : undefined);
       const showHandles = isOverlayCurrentlySelected(overlay);
       return buildLineWithTextFigures({
         p1,
@@ -729,7 +733,10 @@ export function ensureCustomOverlaysAndIndicators() {
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
       if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
-      const lineColor = overlay?.styles?.line?.color || '#3b82f6';
+      const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
+      if (ext.hidden) return [];
+      const rawColor = ext.lineColor || overlay?.styles?.line?.color || '#3b82f6';
+      const lineColor = ext.lineColor && ext.lineOpacity !== undefined ? hexToRgba(rawColor, Number(ext.lineOpacity)) : rawColor;
       if (coordinates.length < 2 || overlay.points.length < 2) {
         return makeAnchorDotFigure(coordinates[0], lineColor);
       }
@@ -738,9 +745,10 @@ export function ensureCustomOverlaysAndIndicators() {
       const goLeft = p2Raw && p2Raw.x < p1.x;
       const endX = goLeft ? 0 : (bounding?.width || 1200);
       const pEnd = { x: endX, y: p1.y };
-      const lineSize = overlay?.styles?.line?.size || 2;
-      const lineStyle = overlay?.styles?.line?.style || 'solid';
-      const dashedValue = overlay?.styles?.line?.dashedValue;
+      const lineSize = Number(ext.lineWidth) || overlay?.styles?.line?.size || 2;
+      const rawStyle = ext.lineStyle || overlay?.styles?.line?.style || 'solid';
+      const lineStyle = rawStyle === 'solid' ? 'solid' : 'dashed';
+      const dashedValue = overlay?.styles?.line?.dashedValue || (rawStyle === 'dotted' ? [2, 3] : rawStyle === 'dashed' ? [6, 4] : undefined);
       const showHandles = isOverlayCurrentlySelected(overlay);
       return buildLineWithTextFigures({
         p1,
@@ -774,12 +782,16 @@ export function ensureCustomOverlaysAndIndicators() {
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
       if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
+      const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
+      if (ext.hidden) return [];
       const p1 = coordinates[0];
       const w = bounding?.width || 1200;
-      const lineColor = overlay?.styles?.line?.color || '#3b82f6';
-      const lineSize = overlay?.styles?.line?.size || 2;
-      const lineStyle = overlay?.styles?.line?.style || 'solid';
-      const dashedValue = overlay?.styles?.line?.dashedValue;
+      const rawColor = ext.lineColor || overlay?.styles?.line?.color || '#3b82f6';
+      const lineColor = ext.lineColor && ext.lineOpacity !== undefined ? hexToRgba(rawColor, Number(ext.lineOpacity)) : rawColor;
+      const lineSize = Number(ext.lineWidth) || overlay?.styles?.line?.size || 2;
+      const rawStyle = ext.lineStyle || overlay?.styles?.line?.style || 'solid';
+      const lineStyle = rawStyle === 'solid' ? 'solid' : 'dashed';
+      const dashedValue = overlay?.styles?.line?.dashedValue || (rawStyle === 'dotted' ? [2, 3] : rawStyle === 'dashed' ? [6, 4] : undefined);
       const showHandles = isOverlayCurrentlySelected(overlay);
       return buildLineWithTextFigures({
         p1: { x: 0, y: p1.y },
@@ -802,7 +814,10 @@ export function ensureCustomOverlaysAndIndicators() {
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
       if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
-      const lineColor = overlay?.styles?.line?.color || '#3b82f6';
+      const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
+      if (ext.hidden) return [];
+      const rawColor = ext.lineColor || overlay?.styles?.line?.color || '#3b82f6';
+      const lineColor = ext.lineColor && ext.lineOpacity !== undefined ? hexToRgba(rawColor, Number(ext.lineOpacity)) : rawColor;
       if (coordinates.length < 2 || overlay.points.length < 2) {
         return makeAnchorDotFigure(coordinates[0], lineColor);
       }
@@ -816,9 +831,10 @@ export function ensureCustomOverlaysAndIndicators() {
         const scale = Math.max(w, h) * 2 / Math.hypot(dx, dy);
         pFar = { x: p1.x + dx * scale, y: p1.y + dy * scale };
       }
-      const lineSize = overlay?.styles?.line?.size || 2;
-      const lineStyle = overlay?.styles?.line?.style || 'solid';
-      const dashedValue = overlay?.styles?.line?.dashedValue;
+      const lineSize = Number(ext.lineWidth) || overlay?.styles?.line?.size || 2;
+      const rawStyle = ext.lineStyle || overlay?.styles?.line?.style || 'solid';
+      const lineStyle = rawStyle === 'solid' ? 'solid' : 'dashed';
+      const dashedValue = overlay?.styles?.line?.dashedValue || (rawStyle === 'dotted' ? [2, 3] : rawStyle === 'dashed' ? [6, 4] : undefined);
       const showHandles = isOverlayCurrentlySelected(overlay);
       const figs = buildLineWithTextFigures({
         p1,
@@ -845,17 +861,21 @@ export function ensureCustomOverlaysAndIndicators() {
     },
   });
 
-  // 1. Trajectoire / Path façon TradingView (multi-segments consécutifs avec flèche de fin)
+  // 1. Trajectoire / Path façon TradingView (multi-segments consécutifs avec flèche de fin — totalStep: 2 car géré par useChartOverlayManager pour éviter toute réactivation de dessin au retour sur la paire)
   registerOverlay({
     name: 'path',
-    totalStep: 30,
+    totalStep: 2,
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
       if (!hasOverlayStarted(overlay) || !coordinates || coordinates.length < 1) return [];
-      const lineColor = overlay?.styles?.line?.color || '#3b82f6';
-      const lineSize = overlay?.styles?.line?.size || 2.5;
-      const lineStyle = overlay?.styles?.line?.style || 'solid';
-      const dashedValue = overlay?.styles?.line?.dashedValue || (lineStyle === 'dashed' ? [6, 4] : undefined);
+      const ext = typeof overlay.extendData === 'string' ? { text: overlay.extendData } : (overlay.extendData || {});
+      if (ext.hidden) return [];
+      const rawColor = ext.lineColor || overlay?.styles?.line?.color || '#3b82f6';
+      const lineColor = ext.lineColor && ext.lineOpacity !== undefined ? hexToRgba(rawColor, Number(ext.lineOpacity)) : rawColor;
+      const lineSize = Number(ext.lineWidth) || overlay?.styles?.line?.size || 2.5;
+      const rawStyle = ext.lineStyle || overlay?.styles?.line?.style || 'solid';
+      const lineStyle = rawStyle === 'solid' ? 'solid' : 'dashed';
+      const dashedValue = overlay?.styles?.line?.dashedValue || (rawStyle === 'dotted' ? [2, 3] : rawStyle === 'dashed' ? [6, 4] : undefined);
       const showHandles = isOverlayCurrentlySelected(overlay);
 
       const figures = [
@@ -3411,13 +3431,16 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     const firstTs = dataList[0].timestamp;
     const lastIdx = dataList.length - 1;
     const lastTs = dataList[lastIdx].timestamp;
+    // IMPORTANT KLineCharts v9 : OverlayView._drawOverlay écrase dataIndex par binarySearchNearest(timestamp)
+    // si timestamp est présent ! Pour tout point futur (> lastTs) ou antérieur (< firstTs), on DOIT omettre
+    // timestamp et passer uniquement dataIndex afin d'empêcher tout rabattement sur la dernière bougie !
     if (ts > lastTs) {
-      const offsetBars = Math.round((ts - lastTs) / Math.max(1000, barStepMs));
-      return { timestamp: ts, dataIndex: lastIdx + offsetBars, value: val };
+      const offsetBars = Math.max(1, Math.round((ts - lastTs) / Math.max(1000, barStepMs)));
+      return { dataIndex: lastIdx + offsetBars, value: val };
     }
     if (ts < firstTs) {
-      const offsetBars = Math.round((firstTs - ts) / Math.max(1000, barStepMs));
-      return { timestamp: ts, dataIndex: -offsetBars, value: val };
+      const offsetBars = Math.max(1, Math.round((firstTs - ts) / Math.max(1000, barStepMs)));
+      return { dataIndex: -offsetBars, value: val };
     }
     // Recherche binaire de la bougie la plus proche pour ancrage exact sans décalage
     let lo = 0;
@@ -3432,6 +3455,20 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       bestIdx = lo - 1;
     }
     return { timestamp: dataList[bestIdx].timestamp, dataIndex: bestIdx, value: val };
+  };
+
+  const finalizeOverlayInstance = (chart, ov) => {
+    if (!chart || !ov) return;
+    if (typeof ov.forceComplete === 'function') {
+      try { ov.forceComplete(); } catch (_) {}
+    }
+    try { chart._chartStore?.getOverlayStore()?.progressInstanceComplete?.(); } catch (_) {}
+  };
+
+  const emitDrawingFinished = () => {
+    try {
+      window.dispatchEvent(new CustomEvent('lfx-drawing-finished'));
+    } catch (_) {}
   };
 
   const targetSymbol = options?.symbol || 'GLOBAL';
@@ -3471,6 +3508,8 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
 
     activeOverlayIdsRef.current.forEach((id) => {
       try {
+        // Ne jamais enregistrer un outil encore en plein tracé actif (avant validation / double-clic / relâchement)
+        if (drawingOverlayIdRef.current === id && touchDragInfoRef.current) return;
         const ov = chart.getOverlayById?.(id);
         if (ov && ov.groupId === 'draw' && Array.isArray(ov.points) && ov.points.length > 0) {
           // Les alertes de prix sont gérées dynamiquement par usePriceAlerts (jamais stockées comme tracé fixe)
@@ -3504,12 +3543,20 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
               value: pt.value,
             };
           });
+          const clonedStyles = ov.styles && typeof ov.styles === 'object' && Object.keys(ov.styles).length > 0
+            ? JSON.parse(JSON.stringify(ov.styles))
+            : undefined;
+          const clonedExt = ov.extendData != null
+            ? JSON.parse(JSON.stringify(ov.extendData))
+            : undefined;
           drawings.push({
             id: ov.id,
             name: ov.name,
             points: cleanPoints,
-            styles: ov.styles,
-            extendData: ov.extendData,
+            ...(clonedStyles ? { styles: clonedStyles } : {}),
+            ...(clonedExt !== undefined ? { extendData: clonedExt } : {}),
+            lock: Boolean(ov.lock),
+            visible: ov.visible !== false,
           });
         }
       } catch (_) {}
@@ -3597,7 +3644,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
   }, [chartRef, getStorageKey]);
 
   // Restauration automatique des dessins enregistrés pour ce symbole et cet utilisateur (quel que soit le timeframe)
-  const restoreDrawings = useCallback(() => {
+  const restoreDrawings = useCallback((opts = {}) => {
     const chart = chartRef?.current;
     if (!chart) return;
     chart._lfxSaveDrawings = saveDrawings;
@@ -3606,6 +3653,11 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     if (dataList.length === 0) return;
     if (chart._lfxDataSymbol && canonicalDrawingSym(chart._lfxDataSymbol) !== canonicalDrawingSym(targetSymbol)) {
       return;
+    }
+    const forceRebuild = Boolean(opts?.forceRebuild);
+    if (forceRebuild) {
+      activeOverlayIdsRef.current.clear();
+      try { chart.removeOverlay({ groupId: 'draw' }); } catch (_) {}
     }
     const barStepMs = computeMedianBarStepMs(dataList);
     try {
@@ -3625,15 +3677,23 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         list.forEach((item) => {
           if (!item.name || !Array.isArray(item.points) || !item.points.length) return;
           if (item.name === 'priceAlertLine') return;
-          if (activeOverlayIdsRef.current.has(item.id) && chart.getOverlayById?.(item.id)) return;
+          if (!forceRebuild && activeOverlayIdsRef.current.has(item.id) && chart.getOverlayById?.(item.id)) return;
           const cleanPoints = item.points.map((pt) => resolveRestoredPoint(pt, dataList, barStepMs));
+          const clonedStyles = item.styles && typeof item.styles === 'object' && Object.keys(item.styles).length > 0
+            ? JSON.parse(JSON.stringify(item.styles))
+            : undefined;
+          const clonedExt = item.extendData != null
+            ? JSON.parse(JSON.stringify(item.extendData))
+            : undefined;
           const id = chart.createOverlay({
             id: item.id,
             name: item.name,
             groupId: 'draw',
             points: cleanPoints,
-            styles: item.styles,
-            extendData: item.extendData,
+            ...(clonedStyles ? { styles: clonedStyles } : {}),
+            ...(clonedExt !== undefined ? { extendData: clonedExt } : {}),
+            lock: Boolean(item.lock),
+            visible: item.visible !== false,
             onSelected: ({ overlay }) => { setSelectedOverlay(overlay); return true; },
             onDeselected: () => { setSelectedOverlay(null); return true; },
             onClick: ({ overlay, x, y }) => {
@@ -3641,7 +3701,18 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
               setSelectedOverlay(overlay);
               return true;
             },
+            onPressedMoveStart: () => {
+              try {
+                chart._lfxIsOverlayActive = true;
+                chart.setScrollEnabled?.(false);
+              } catch (_) {}
+              return false;
+            },
             onPressedMoveEnd: () => {
+              try {
+                chart._lfxIsOverlayActive = false;
+                chart.setScrollEnabled?.(true);
+              } catch (_) {}
               setTimeout(() => saveDrawings(), 60);
               return true;
             },
@@ -3659,6 +3730,10 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             },
           });
           if (id) {
+            // CRITIQUE : finaliser immédiatement l'overlay restauré pour qu'il sorte de _progressInstanceInfo
+            // (sinon KLineCharts remet l'outil en mode dessin actif et ajoute un point au mouvement de souris !)
+            const restoredOv = chart.getOverlayById?.(id);
+            if (restoredOv) finalizeOverlayInstance(chart, restoredOv);
             activeOverlayIdsRef.current.add(id);
           }
         });
@@ -3676,9 +3751,20 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     lastDrawingKeyRef.current = currentKey;
 
     if (chart && symbolChanged) {
+      // Annuler tout tracé en cours sur l'ancienne paire avant de passer à la nouvelle
+      drawingOverlayIdRef.current = null;
+      touchDragInfoRef.current = null;
+      chart._lfxIsOverlayActive = false;
       activeOverlayIdsRef.current.clear();
-      try { chart.removeOverlay({ groupId: 'draw' }); } catch (_) {}
+      try {
+        chart._chartStore?.getOverlayStore()?.progressInstanceComplete?.();
+        chart.removeOverlay({ groupId: 'draw' });
+        chart.setScrollEnabled?.(true);
+        chart.setZoomEnabled?.(true);
+      } catch (_) {}
+      setActiveSelectedOverlayId(null);
       setSelectedOverlay(null);
+      emitDrawingFinished();
     }
     const t1 = setTimeout(() => restoreDrawings(), 80);
     const t2 = setTimeout(() => restoreDrawings(), 350);
@@ -3828,6 +3914,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       extendData,
       onDrawEnd: ({ overlay, x, y }) => {
         drawingOverlayIdRef.current = null;
+        emitDrawingFinished();
         try { chart.setScrollEnabled?.(true); } catch (_) {}
         if (x != null && y != null) {
           overlay._clickPixel = { x, y };
@@ -3962,6 +4049,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         chart.setZoomEnabled?.(true);
       } catch (_) {}
       setHoverCursor(null);
+      emitDrawingFinished();
       if (ov && pts.length >= 2) {
         try {
           chart.overrideOverlay?.({ id: info.overlayId, points: pts });
@@ -4299,14 +4387,15 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         const pt2 = pxToPt(chart, x, y);
         if (ov && pt2) {
           const finalPt2 = info.toolName === 'horizontalRayLine'
-            ? { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: info.pt1.value }
-            : { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: pt2.value };
+            ? { ...(pt2.timestamp != null ? { timestamp: pt2.timestamp } : {}), dataIndex: pt2.dataIndex, value: info.pt1.value }
+            : { ...(pt2.timestamp != null ? { timestamp: pt2.timestamp } : {}), dataIndex: pt2.dataIndex, value: pt2.value };
           try {
             chart.overrideOverlay?.({ id: info.overlayId, points: [info.pt1, finalPt2] });
             finalizeKLineDrawing(chart, ov);
           } catch (_) {}
           drawingOverlayIdRef.current = null;
           touchDragInfoRef.current = null;
+          emitDrawingFinished();
           try { chart.setScrollEnabled?.(true); } catch (_) {}
           setActiveSelectedOverlayId(info.overlayId);
           setSelectedOverlay(ov);
@@ -4331,14 +4420,15 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
               id: info.overlayId,
               points: [
                 info.pt1,
-                { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: tpVal },
-                { timestamp: pt2.timestamp, dataIndex: pt2.dataIndex, value: slVal },
+                { ...(pt2.timestamp != null ? { timestamp: pt2.timestamp } : {}), dataIndex: pt2.dataIndex, value: tpVal },
+                { ...(pt2.timestamp != null ? { timestamp: pt2.timestamp } : {}), dataIndex: pt2.dataIndex, value: slVal },
               ],
             });
             finalizeKLineDrawing(chart, ov);
           } catch (_) {}
           drawingOverlayIdRef.current = null;
           touchDragInfoRef.current = null;
+          emitDrawingFinished();
           try { chart.setScrollEnabled?.(true); } catch (_) {}
           setActiveSelectedOverlayId(info.overlayId);
           setSelectedOverlay(ov);
@@ -4361,6 +4451,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             const targetVal = pt1.value;
             activeOverlayIdsRef.current.delete(ovId);
             drawingOverlayIdRef.current = null;
+            emitDrawingFinished();
             try { chart.removeOverlay({ id: ovId }); } catch (_) {}
             try { chart.setScrollEnabled?.(true); } catch (_) {}
             const mgr = options?.alertsManager || chart._lfxAlertsManager;
@@ -4377,6 +4468,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             ov._editTrigger = Date.now();
           }
           drawingOverlayIdRef.current = null;
+          emitDrawingFinished();
           try { chart.setScrollEnabled?.(true); } catch (_) {}
           setTimeout(() => {
             setSelectedOverlay(ov);
@@ -4630,7 +4722,8 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         if (hit.type === 'rect_handle') {
           const { idxX, idxY } = hit.handle;
           if (idxX != null && nextPoints[idxX]) {
-            nextPoints[idxX].timestamp = ptCur.timestamp;
+            if (ptCur.timestamp != null) nextPoints[idxX].timestamp = ptCur.timestamp;
+            else delete nextPoints[idxX].timestamp;
             if (ptCur.dataIndex != null) nextPoints[idxX].dataIndex = ptCur.dataIndex;
           }
           if (idxY != null && nextPoints[idxY]) {
@@ -4638,9 +4731,15 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           }
         } else if (hit.type === 'pos_handle') {
           const kind = hit.handle.kind;
+          const applyX = (targetPt) => {
+            if (!targetPt) return;
+            if (ptCur.timestamp != null) targetPt.timestamp = ptCur.timestamp;
+            else delete targetPt.timestamp;
+            if (ptCur.dataIndex != null) targetPt.dataIndex = ptCur.dataIndex;
+          };
           if (!nextPoints[2] && nextPoints[0] && nextPoints[1]) {
             nextPoints[2] = {
-              timestamp: nextPoints[1].timestamp,
+              ...(nextPoints[1].timestamp != null ? { timestamp: nextPoints[1].timestamp } : {}),
               dataIndex: nextPoints[1].dataIndex,
               value: nextPoints[0].value - (nextPoints[1].value - nextPoints[0].value) * 0.55,
             };
@@ -4648,43 +4747,27 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           if (kind.startsWith('tp') && nextPoints[1]) {
             nextPoints[1].value = ptCur.value;
             if (kind === 'tp_right') {
-              nextPoints[1].timestamp = ptCur.timestamp;
-              if (nextPoints[2]) nextPoints[2].timestamp = ptCur.timestamp;
-              if (ptCur.dataIndex != null) {
-                nextPoints[1].dataIndex = ptCur.dataIndex;
-                if (nextPoints[2]) nextPoints[2].dataIndex = ptCur.dataIndex;
-              }
-            } else if (kind === 'tp_left' && nextPoints[0]) {
-              nextPoints[0].timestamp = ptCur.timestamp;
-              if (ptCur.dataIndex != null) nextPoints[0].dataIndex = ptCur.dataIndex;
+              applyX(nextPoints[1]);
+              applyX(nextPoints[2]);
+            } else if (kind === 'tp_left') {
+              applyX(nextPoints[0]);
             }
           } else if (kind.startsWith('sl') && nextPoints[2]) {
             nextPoints[2].value = ptCur.value;
             if (kind === 'sl_right') {
-              if (nextPoints[1]) nextPoints[1].timestamp = ptCur.timestamp;
-              nextPoints[2].timestamp = ptCur.timestamp;
-              if (ptCur.dataIndex != null) {
-                if (nextPoints[1]) nextPoints[1].dataIndex = ptCur.dataIndex;
-                nextPoints[2].dataIndex = ptCur.dataIndex;
-              }
-            } else if (kind === 'sl_left' && nextPoints[0]) {
-              nextPoints[0].timestamp = ptCur.timestamp;
-              if (ptCur.dataIndex != null) nextPoints[0].dataIndex = ptCur.dataIndex;
+              applyX(nextPoints[1]);
+              applyX(nextPoints[2]);
+            } else if (kind === 'sl_left') {
+              applyX(nextPoints[0]);
             }
           } else if (kind === 'entry_left' && nextPoints[0]) {
             nextPoints[0].value = ptCur.value;
-            nextPoints[0].timestamp = ptCur.timestamp;
-            if (ptCur.dataIndex != null) nextPoints[0].dataIndex = ptCur.dataIndex;
-          } else if (kind === 'entry_left_x' && nextPoints[0]) {
-            nextPoints[0].timestamp = ptCur.timestamp;
-            if (ptCur.dataIndex != null) nextPoints[0].dataIndex = ptCur.dataIndex;
+            applyX(nextPoints[0]);
+          } else if (kind === 'entry_left_x') {
+            applyX(nextPoints[0]);
           } else if (kind === 'entry_right') {
-            if (nextPoints[1]) nextPoints[1].timestamp = ptCur.timestamp;
-            if (nextPoints[2]) nextPoints[2].timestamp = ptCur.timestamp;
-            if (ptCur.dataIndex != null) {
-              if (nextPoints[1]) nextPoints[1].dataIndex = ptCur.dataIndex;
-              if (nextPoints[2]) nextPoints[2].dataIndex = ptCur.dataIndex;
-            }
+            applyX(nextPoints[1]);
+            applyX(nextPoints[2]);
           }
         } else if (hit.type === 'point_handle') {
           const idx = hit.pointIndex;
@@ -4692,15 +4775,18 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             if (ov.name === 'horizontalRayLine') {
               nextPoints[0].value = ptCur.value;
               if (nextPoints[1]) nextPoints[1].value = ptCur.value;
-              nextPoints[idx].timestamp = ptCur.timestamp;
+              if (ptCur.timestamp != null) nextPoints[idx].timestamp = ptCur.timestamp;
+              else delete nextPoints[idx].timestamp;
               if (ptCur.dataIndex != null) nextPoints[idx].dataIndex = ptCur.dataIndex;
             } else {
-              nextPoints[idx] = {
+              const updatedPt = {
                 ...nextPoints[idx],
-                timestamp: ptCur.timestamp,
                 ...(ptCur.dataIndex != null ? { dataIndex: ptCur.dataIndex } : {}),
                 value: ptCur.value,
               };
+              if (ptCur.timestamp != null) updatedPt.timestamp = ptCur.timestamp;
+              else delete updatedPt.timestamp;
+              nextPoints[idx] = updatedPt;
             }
           }
         }
@@ -4737,6 +4823,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
           rawEvent?.stopPropagation?.();
           touchDragInfoRef.current = null;
           drawingOverlayIdRef.current = null;
+          emitDrawingFinished();
           const ov = chart?.getOverlayById?.(info.overlayId);
           if (ov) {
             try {
@@ -4769,6 +4856,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         if (ov) {
           finalizeKLineDrawing(chart, ov);
           drawingOverlayIdRef.current = null;
+          if (info.mode !== 'resize_handle') emitDrawingFinished();
           setSelectedOverlay(ov);
         }
         setTimeout(() => saveDrawings(), 60);
@@ -4877,6 +4965,8 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     if (!chart) return;
     isApplyingHistoryRef.current = true;
     try {
+      const dataList = chart.getDataList?.() || [];
+      const barStepMs = computeMedianBarStepMs(dataList);
       activeOverlayIdsRef.current.clear();
       chart.removeOverlay({ groupId: 'draw' });
       setActiveSelectedOverlayId(null);
@@ -4885,13 +4975,22 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       if (Array.isArray(list)) {
         list.forEach((item) => {
           if (!item.name || !Array.isArray(item.points) || !item.points.length) return;
+          const cleanPoints = item.points.map((pt) => resolveRestoredPoint(pt, dataList, barStepMs));
+          const clonedStyles = item.styles && typeof item.styles === 'object' && Object.keys(item.styles).length > 0
+            ? JSON.parse(JSON.stringify(item.styles))
+            : undefined;
+          const clonedExt = item.extendData != null
+            ? JSON.parse(JSON.stringify(item.extendData))
+            : undefined;
           const id = chart.createOverlay({
             id: item.id,
             name: item.name,
             groupId: 'draw',
-            points: item.points,
-            styles: item.styles,
-            extendData: item.extendData,
+            points: cleanPoints,
+            ...(clonedStyles ? { styles: clonedStyles } : {}),
+            ...(clonedExt !== undefined ? { extendData: clonedExt } : {}),
+            lock: Boolean(item.lock),
+            visible: item.visible !== false,
             onSelected: ({ overlay }) => { setSelectedOverlay(overlay); return true; },
             onDeselected: () => { setSelectedOverlay(null); return true; },
             onClick: ({ overlay, x, y }) => {
@@ -4899,7 +4998,18 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
               setSelectedOverlay(overlay);
               return true;
             },
+            onPressedMoveStart: () => {
+              try {
+                chart._lfxIsOverlayActive = true;
+                chart.setScrollEnabled?.(false);
+              } catch (_) {}
+              return false;
+            },
             onPressedMoveEnd: () => {
+              try {
+                chart._lfxIsOverlayActive = false;
+                chart.setScrollEnabled?.(true);
+              } catch (_) {}
               setTimeout(() => saveDrawings(), 60);
               return true;
             },
@@ -4912,7 +5022,11 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
             },
             onRightClick: ({ overlay }) => { setSelectedOverlay(overlay); return true; },
           });
-          if (id) activeOverlayIdsRef.current.add(id);
+          if (id) {
+            const restoredOv = chart.getOverlayById?.(id);
+            if (restoredOv) finalizeOverlayInstance(chart, restoredOv);
+            activeOverlayIdsRef.current.add(id);
+          }
         });
       }
       localStorage.setItem(getStorageKey(), jsonStr || '[]');

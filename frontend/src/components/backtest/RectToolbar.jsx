@@ -129,7 +129,7 @@ export default function RectToolbar({
   const [extendMode, setExtendMode] = useState(ext.extendMode || 'none');
   const [borderColor, setBorderColor] = useState(ext.borderColor || overlay?.styles?.polygon?.borderColor || '#7e57c2');
   const [borderOpacity, setBorderOpacity] = useState(ext.borderOpacity !== undefined ? Number(ext.borderOpacity) : 1);
-  const [lineWidth, setLineWidth] = useState(Number(ext.lineWidth) || overlay?.styles?.polygon?.borderSize || 1);
+  const [lineWidth, setLineWidth] = useState(Number(ext.lineWidth) || overlay?.styles?.polygon?.borderSize || 1.5);
   const [lineStyle, setLineStyle] = useState(ext.lineStyle || overlay?.styles?.polygon?.borderStyle || 'solid');
   const [showMiddleLine, setShowMiddleLine] = useState(Boolean(ext.showMiddleLine));
   const [middleLineColor, setMiddleLineColor] = useState(ext.middleLineColor || '#ba68c8');
@@ -164,7 +164,7 @@ export default function RectToolbar({
     setExtendMode(e.extendMode || 'none');
     setBorderColor(e.borderColor || overlay?.styles?.polygon?.borderColor || '#7e57c2');
     setBorderOpacity(e.borderOpacity !== undefined ? Number(e.borderOpacity) : 1);
-    setLineWidth(Number(e.lineWidth) || overlay?.styles?.polygon?.borderSize || 1);
+    setLineWidth(Number(e.lineWidth) || overlay?.styles?.polygon?.borderSize || 1.5);
     setLineStyle(e.lineStyle || overlay?.styles?.polygon?.borderStyle || 'solid');
     setShowMiddleLine(Boolean(e.showMiddleLine));
     setMiddleLineColor(e.middleLineColor || '#ba68c8');

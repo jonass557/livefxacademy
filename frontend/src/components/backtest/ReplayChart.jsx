@@ -708,7 +708,7 @@ export default function ReplayChart({
 
     drawPeriodBounds();
     syncTradingOverlays();
-    setTimeout(() => restoreDrawingsRef.current?.(), 30);
+    setTimeout(() => restoreDrawingsRef.current?.({ forceRebuild: true }), 30);
 
     toast.success(
       `✂️ Graphique coupé au ${fmtDateLong(targetTimestamp / 1000)}. Vous pouvez faire votre analyse, puis lancer le Replay.`
@@ -782,6 +782,7 @@ export default function ReplayChart({
           setCutIndex((c) => (c != null ? c + olderCandles.length : null));
         }
         setPrependedCandles((prev) => [...olderCandles, ...prev]);
+        restoreDrawingsRef.current?.({ forceRebuild: true });
       } catch (err) {
         console.warn('[ReplayChart] Erreur chargement historique antérieur:', err?.message);
         chart.applyMoreData([], false);
@@ -883,7 +884,7 @@ export default function ReplayChart({
       chart.scrollToRealTime?.();
       drawPeriodBoundsRef.current?.();
       requestAnimationFrame(() => chart.resize?.());
-      setTimeout(() => restoreDrawingsRef.current?.(), 40);
+      restoreDrawingsRef.current?.({ forceRebuild: true });
 
       indexRef.current = resumeIdx;
       setIndex(resumeIdx);
@@ -904,7 +905,7 @@ export default function ReplayChart({
       }
       drawPeriodBoundsRef.current?.();
       requestAnimationFrame(() => chart.resize?.());
-      setTimeout(() => restoreDrawingsRef.current?.(), 40);
+      restoreDrawingsRef.current?.({ forceRebuild: true });
 
       indexRef.current = klineData.length - 1;
       setIndex(klineData.length - 1);
