@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { init, dispose } from 'klinecharts';
-import { Loader2, Maximize2, Minimize2, ChevronDown } from 'lucide-react';
+import { Loader2, Maximize2, Minimize2, ChevronDown, Clock } from 'lucide-react';
 import api from '../../lib/api';
 import { demoApi } from '../../lib/demoApi';
 import {
@@ -20,6 +20,7 @@ import {
   resetPriceY,
   setChartCandlesData,
   setChartLatestPrice,
+  useCandleCountdown,
   useChartOverlayManager,
 } from './chartShared';
 
@@ -381,6 +382,7 @@ export default function MultiChartPane({
   const [tfOpen, setTfOpen] = useState(false);
 
   const displayName = useMemo(() => formatSymLabel(symbol, symbols), [symbol, symbols]);
+  const { formatted: paneCountdown } = useCandleCountdown(timeframe);
 
   const overlayManager = useChartOverlayManager(chartRef, containerRef, {
     symbol: symbol || `PANE_${paneIndex}`,
@@ -624,6 +626,16 @@ export default function MultiChartPane({
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             {mode === 'demo' ? 'Live' : 'Replay'}
           </span>
+
+          {paneCountdown && (
+            <span
+              title={`Temps restant avant la clôture (${timeframe})`}
+              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-muted/70 font-mono text-[9px] font-bold text-foreground tabular-nums"
+            >
+              <Clock className="h-2.5 w-2.5 text-primary shrink-0" />
+              <span>{paneCountdown}</span>
+            </span>
+          )}
 
           {!compact && latestBar && (
             <span className={`hidden sm:inline font-mono font-semibold text-[10px] tabular-nums ${isUp ? 'text-[#089981]' : 'text-[#f23645]'}`}>

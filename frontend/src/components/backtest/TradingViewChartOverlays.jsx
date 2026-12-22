@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   Bookmark, Bell, Layers, Calendar, Newspaper, MessageSquare,
-  HelpCircle, X, Trash2, Eye, Sparkles, LayoutGrid, ChevronDown, Star,
+  HelpCircle, X, Trash2, Eye, Sparkles, LayoutGrid, ChevronDown, Star, Clock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguageStore } from '../../store/languageStore';
+import { useCandleCountdown } from './chartShared';
 import {
   loadFavoriteMarkets,
   toggleFavoriteMarket,
@@ -43,6 +44,10 @@ export function TradingViewStatusLine({
   countdownText = '',
   currencyCode = 'USD',
 }) {
+  const { formatted: autoCountdown, remainingSeconds } = useCandleCountdown(timeframe);
+  const displayCountdown = countdownText || autoCountdown;
+  const isUrgentCountdown = !countdownText && remainingSeconds <= 30;
+
   const open = Number(currentCandle?.open);
   const high = Number(currentCandle?.high);
   const low = Number(currentCandle?.low);
@@ -82,9 +87,17 @@ export function TradingViewStatusLine({
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             Open
           </span>
-          {countdownText && (
-            <span className="text-[10px] font-mono text-muted-foreground hidden sm:inline">
-              ⏱ {countdownText}
+          {displayCountdown && (
+            <span
+              title={`Temps restant avant la clôture de la bougie (${timeframe})`}
+              className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded font-mono text-[10px] font-bold tabular-nums border ${
+                isUrgentCountdown
+                  ? 'border-red-500/60 bg-red-500/10 text-red-500 animate-pulse'
+                  : 'border-border/60 bg-muted/60 text-foreground'
+              }`}
+            >
+              <Clock className="h-2.5 w-2.5 text-primary shrink-0" />
+              <span>{displayCountdown}</span>
             </span>
           )}
           {hasCandle && (

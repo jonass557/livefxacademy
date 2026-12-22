@@ -874,7 +874,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           className="pl-24 sm:pl-28"
         />
 
-        <div className="flex flex-1 min-h-[300px] w-full overflow-hidden">
+        <div className="flex flex-1 min-h-0 w-full overflow-hidden">
           <TradingViewSidebar
             chartRef={chartRef}
             overlayManager={overlayManager}
@@ -883,7 +883,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             panesRef={panesRef}
           />
           <div
-            className={`relative flex-1 min-h-[300px] w-full overflow-hidden ${showGrid ? 'grid gap-[2px] bg-border/80' : 'flex'}`}
+            className={`relative flex-1 min-h-0 w-full overflow-hidden ${showGrid ? 'grid gap-[2px] bg-border/80' : 'flex'}`}
             style={showGrid ? {
               gridTemplateColumns: layoutTemplate.gridCols,
               gridTemplateRows: layoutTemplate.gridRows,
@@ -958,7 +958,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           <div
             ref={containerRef}
             className="w-full h-full cursor-crosshair"
-            style={{ width: '100%', height: '100%', minHeight: '300px', touchAction: 'none', overscrollBehavior: 'contain' }}
+            style={{ width: '100%', height: '100%', minHeight: '140px', touchAction: 'none', overscrollBehavior: 'contain' }}
             onContextMenu={handleContextMenu}
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}

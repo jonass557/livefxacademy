@@ -554,26 +554,105 @@ export default function TradingViewNavbar({
     toast.success(isEn ? 'Chart CSV downloaded' : 'Données CSV téléchargées');
   };
 
-  // Capture d'écran (Take Snapshot)
-  const handleTakeSnapshot = () => {
+  // Capture d'écran (Take Snapshot) — intègre le logo LiveFX directement sur l'image téléchargée (PC & Mobile)
+  const handleTakeSnapshot = async () => {
     try {
       const chart = chartRef?.current;
-      let url = null;
+      const bgColor = chartColors?.bgColor || getStoredChartStyles()?.bgColor || '#ffffff';
+      let baseUrl = null;
       if (chart && typeof chart.getConvertPictureUrl === 'function') {
-        url = chart.getConvertPictureUrl(true, 'png', chartColors?.bgColor || '#111827');
+        baseUrl = chart.getConvertPictureUrl(true, 'png', bgColor);
       } else if (containerRef?.current) {
         const canvas = containerRef.current.querySelector('canvas');
-        if (canvas) url = canvas.toDataURL('image/png');
+        if (canvas) baseUrl = canvas.toDataURL('image/png');
       }
-      if (url) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${shortSymbol}_${timeframe}_${new Date().toISOString().slice(0, 10)}.png`;
-        a.click();
-        toast.success(isEn ? 'Snapshot downloaded!' : 'Capture du graphique téléchargée !');
-      } else {
+      if (!baseUrl) {
         toast.info(isEn ? 'Snapshot ready' : 'Capture effectuée');
+        return;
       }
+
+      // Déterminer le logo adapté à la luminosité du fond (fond sombre vs fond clair)
+      const hex = String(bgColor || '#ffffff').replace('#', '');
+      let brightness = 255;
+      if (/^[0-9a-f]{6}$/i.test(hex)) {
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        brightness = (r * 299 + g * 587 + b * 114) / 1000;
+      }
+      const primaryLogoSrc = brightness < 140 ? '/chart-logo-dark.png' : '/chart-logo.png';
+
+      const loadImage = (src) => new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+
+      const fileName = `${shortSymbol}_${timeframe}_${new Date().toISOString().slice(0, 10)}.png`;
+      let downloadHref = baseUrl;
+      let revokeAfter = false;
+
+      try {
+        const chartImg = await loadImage(baseUrl);
+        const offscreen = document.createElement('canvas');
+        const w = chartImg.naturalWidth || chartImg.width || 1200;
+        const h = chartImg.naturalHeight || chartImg.height || 600;
+        offscreen.width = w;
+        offscreen.height = h;
+        const ctx = offscreen.getContext('2d');
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(chartImg, 0, 0, w, h);
+
+        let logoImg = null;
+        try {
+          logoImg = await loadImage(primaryLogoSrc);
+        } catch (_) {
+          try {
+            logoImg = await loadImage('/logo.png');
+          } catch (_) {}
+        }
+
+        if (logoImg) {
+          const dpr = Math.max(1, Math.min(3, w / Math.max(containerRef?.current?.clientWidth || w, 320)));
+          const logoW = Math.round(Math.max(108 * dpr, Math.min(185 * dpr, w * 0.16)));
+          const logoH = Math.round(logoW * (36 / 158));
+          const padX = Math.round(14 * dpr);
+          const timeAxisH = Math.round(34 * dpr);
+          const posY = Math.max(8, h - timeAxisH - logoH);
+          ctx.save();
+          ctx.globalAlpha = 0.92;
+          ctx.drawImage(logoImg, padX, posY, logoW, logoH);
+          ctx.restore();
+        }
+
+        const blob = await new Promise((res) => {
+          try { offscreen.toBlob((b) => res(b), 'image/png'); } catch (_) { res(null); }
+        });
+        if (blob) {
+          downloadHref = URL.createObjectURL(blob);
+          revokeAfter = true;
+        } else {
+          downloadHref = offscreen.toDataURL('image/png');
+        }
+      } catch (_) {
+        downloadHref = baseUrl;
+      }
+
+      const a = document.createElement('a');
+      a.href = downloadHref;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      if (revokeAfter) {
+        setTimeout(() => {
+          try { URL.revokeObjectURL(downloadHref); } catch (_) {}
+        }, 4000);
+      }
+      toast.success(isEn ? 'Snapshot downloaded with LiveFX logo!' : 'Capture du graphique téléchargée avec le logo LiveFX !');
     } catch (_) {
       toast.error(isEn ? 'Unable to capture snapshot' : 'Impossible de capturer le graphique');
     }

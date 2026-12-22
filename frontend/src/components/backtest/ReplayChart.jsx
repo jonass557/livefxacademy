@@ -2152,7 +2152,7 @@ export default function ReplayChart({
           <div
             ref={containerRef}
             className="w-full h-full"
-            style={{ width: '100%', height: '100%', minHeight: '220px', touchAction: 'none', overscrollBehavior: 'contain' }}
+            style={{ width: '100%', height: '100%', minHeight: '140px', touchAction: 'none', overscrollBehavior: 'contain' }}
             onContextMenu={handleContextMenu}
           />
           <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />

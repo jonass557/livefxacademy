@@ -1,7 +1,19 @@
 /* Optimisation automatique des graphiques lorsque le téléphone est en mode paysage (rotation écran) */
 @media (orientation: landscape) and (max-height: 600px) {
   [data-chart-container] {
-    min-height: 180px !important;
+    min-height: 0 !important;
+  }
+  [data-chart-container] > div {
+    min-height: 0 !important;
+  }
+  [data-chart-watermark] {
+    bottom: 24px !important;
+    left: 8px !important;
+    z-index: 25 !important;
+  }
+  [data-chart-watermark] img {
+    height: 20px !important;
+    width: 88px !important;
   }
   [data-chart-toolbar] {
     position: relative;

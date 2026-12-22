@@ -6871,9 +6871,13 @@ export function calculateCandleRemaining(timeframe, referenceTime = null) {
 
 export function formatCountdown(totalSec) {
   if (totalSec == null || totalSec <= 0) return '00:00';
-  const h = Math.floor(totalSec / 3600);
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
+  if (d > 0) {
+    return `${d}j ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
   if (h > 0) {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
@@ -7103,7 +7107,10 @@ export function ChartWatermark({ bgColor: bgColorProp } = {}) {
   };
 
   return (
-    <div className="absolute bottom-8 left-3 sm:left-4 pointer-events-none z-20 select-none opacity-90">
+    <div
+      data-chart-watermark
+      className="absolute bottom-7 sm:bottom-8 left-2.5 sm:left-4 pointer-events-none z-20 select-none opacity-90"
+    >
       <img
         src={logoSrc}
         alt="LiveFX"
