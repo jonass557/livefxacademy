@@ -21,6 +21,7 @@ import {
 } from '../backtest/chartShared';
 import TradingViewNavbar, { getStoredTvSettings } from '../backtest/TradingViewNavbar';
 import TradingViewSidebar from '../backtest/TradingViewSidebar';
+import MultiChartPane, { useMultiChartLayout } from '../backtest/MultiChartPane';
 import {
   TradingViewStatusLine,
   TradingViewBottomBar,
@@ -32,7 +33,7 @@ import { useRealtimeQuote } from '../../hooks/useMarketSocket';
 
 const RELOAD_MS = 20000;
 
-export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSymbol, timeframe, onSelectTimeframe, liveQuote, positions = [], orders = [], onOpenTrade, onPlaceMarket, onPlacePending }) {
+export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSymbol, timeframe, onSelectTimeframe, liveQuote, allQuotes = {}, positions = [], orders = [], onOpenTrade, onPlaceMarket, onPlacePending }) {
   useChartOnlyZoom();
   const containerRef = useRef(null);
   const chartRef = useRef(null);
@@ -799,24 +800,57 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     return () => ro.disconnect();
   }, []);
 
+  const {
+    activeLayout,
+    template: layoutTemplate,
+    isMulti,
+    activePaneIdx,
+    setActivePaneIdx,
+    maximizedPaneIdx,
+    toggleMaximizePane,
+    syncedViewport,
+    setSyncedViewport,
+    layoutManager,
+    activeNavbarSymbol,
+    activeNavbarSymbolName,
+    activeNavbarTimeframe,
+    handleNavbarSelectSymbol,
+    handleNavbarSelectTimeframe,
+    handlePaneChangeTimeframe,
+    handlePaneRequestSymbol,
+  } = useMultiChartLayout({
+    mode: 'demo',
+    symbol,
+    symbolName,
+    timeframe,
+    symbols,
+    onSelectSymbol,
+    onSelectTimeframe,
+    chartRef,
+    containerRef,
+  });
+
   const wrapClass = fullscreen
     ? 'fixed inset-0 z-[60] flex flex-col gap-1 bg-background p-1 overflow-hidden overscroll-none'
     : 'h-full w-full flex flex-col gap-1 overflow-hidden overscroll-none p-0 m-0';
 
+  const showGrid = isMulti && maximizedPaneIdx === null;
+  const showPane0 = !isMulti || maximizedPaneIdx === null || maximizedPaneIdx === 0;
+
   return (
     <ChartErrorBoundary>
       <div className={wrapClass}>
-        {/* Barre TradingView exacte (sans Replay ni flèches Undo/Redo sur le graphique Demo) */}
+        {/* Barre TradingView exacte avec My Layout multi-graphiques */}
         <TradingViewNavbar
           chartRef={chartRef}
           containerRef={containerRef}
-          symbol={symbol}
-          symbolName={symbolName}
+          symbol={activeNavbarSymbol}
+          symbolName={activeNavbarSymbolName}
           symbols={symbols}
-          onSelectSymbol={onSelectSymbol}
-          timeframe={timeframe}
+          onSelectSymbol={handleNavbarSelectSymbol}
+          timeframe={activeNavbarTimeframe}
           timeframes={DEMO_TIMEFRAMES}
-          onSelectTimeframe={onSelectTimeframe}
+          onSelectTimeframe={handleNavbarSelectTimeframe}
           activeIndicators={activeIndicators}
           setActiveIndicators={setActiveIndicators}
           panesRef={panesRef}
@@ -836,6 +870,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           currentPrice={lastRef.current?.close}
           tvSettings={tvSettings}
           onUpdateTvSettings={setTvSettings}
+          layoutManager={layoutManager}
           className="pl-24 sm:pl-28"
         />
 
@@ -848,10 +883,44 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             panesRef={panesRef}
           />
           <div
-            className="relative flex-1 min-h-[300px] w-full rounded-none border-0 overflow-hidden transition-colors"
-            style={{ backgroundColor: chartColors?.bgColor || '#ffffff' }}
+            className={`relative flex-1 min-h-[300px] w-full overflow-hidden ${showGrid ? 'grid gap-[2px] bg-border/80' : 'flex'}`}
+            style={showGrid ? {
+              gridTemplateColumns: layoutTemplate.gridCols,
+              gridTemplateRows: layoutTemplate.gridRows,
+            } : undefined}
+          >
+          <div
+            onMouseDown={() => isMulti && setActivePaneIdx(0)}
+            onTouchStart={() => isMulti && setActivePaneIdx(0)}
+            className={`relative flex-1 min-h-0 min-w-0 w-full h-full rounded-none border-0 overflow-hidden transition-colors ${
+              !showPane0 ? 'hidden' : ''
+            } ${
+              isMulti && maximizedPaneIdx === null
+                ? (activePaneIdx === 0 ? 'ring-2 ring-inset ring-primary/80 z-10' : 'ring-1 ring-inset ring-border/70')
+                : ''
+            }`}
+            style={{
+              backgroundColor: chartColors?.bgColor || '#ffffff',
+              ...(showGrid && layoutTemplate.cells?.[0]
+                ? { gridColumn: layoutTemplate.cells[0].col, gridRow: layoutTemplate.cells[0].row }
+                : {}),
+            }}
             data-chart-container
           >
+            {isMulti && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActivePaneIdx(0);
+                  toggleMaximizePane(0);
+                }}
+                title={maximizedPaneIdx === 0 ? 'Revenir à la grille multi-graphiques' : 'Agrandir ce graphique'}
+                className="absolute right-1.5 top-1 z-30 flex items-center justify-center h-6 w-6 rounded-md bg-background/85 hover:bg-muted border border-border/50 text-foreground shadow-xs cursor-pointer"
+              >
+                {maximizedPaneIdx === 0 ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+              </button>
+            )}
             <TradingViewStatusLine
               symbolName={symbolName || symbol}
               timeframe={timeframe}
@@ -859,6 +928,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
               digits={digits}
               onBuy={() => onOpenTrade?.()}
               onSell={() => onOpenTrade?.()}
+              onOpenSymbolPicker={() => handlePaneRequestSymbol(0)}
               showBuySell={tvSettings.statusBuySellButtons !== false}
             />
           <ChartStyleSettingsModal
@@ -1021,10 +1091,42 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             }}
           />
         </div>
+
+        {/* Panneaux graphiques secondaires (My Layout : 2 à 16 graphiques) */}
+        {isMulti && layoutTemplate.cells.slice(1).map((cell, offset) => {
+          const pIdx = offset + 1;
+          const isHidden = maximizedPaneIdx !== null && maximizedPaneIdx !== pIdx;
+          if (isHidden) return null;
+          const paneCfg = activeLayout.panes?.[pIdx] || { symbol: 'GBPJPY', timeframe };
+          return (
+            <MultiChartPane
+              key={`demo-pane-${pIdx}`}
+              paneIndex={pIdx}
+              mode="demo"
+              symbol={paneCfg.symbol}
+              timeframe={paneCfg.timeframe || timeframe}
+              symbols={symbols}
+              chartColors={chartColors}
+              liveQuote={allQuotes?.[paneCfg.symbol] || null}
+              isActive={activePaneIdx === pIdx}
+              isMaximized={maximizedPaneIdx === pIdx}
+              compact={layoutTemplate.count >= 6}
+              onActivate={setActivePaneIdx}
+              onToggleMaximize={toggleMaximizePane}
+              onRequestChangeSymbol={handlePaneRequestSymbol}
+              onChangeTimeframe={handlePaneChangeTimeframe}
+              syncDateRange={Boolean(activeLayout.sync?.dateRange)}
+              syncedViewport={syncedViewport}
+              onViewportBroadcast={setSyncedViewport}
+              style={showGrid ? { gridColumn: cell.col, gridRow: cell.row } : { flex: 1 }}
+            />
+          );
+        })}
+        </div>
           <TradingViewRightBar
             symbols={symbols}
-            symbol={symbol}
-            onSelectSymbol={onSelectSymbol}
+            symbol={activeNavbarSymbol}
+            onSelectSymbol={handleNavbarSelectSymbol}
             alertsManager={alertsManager}
             onOpenAlertModal={() => handleAddAlert(lastRef.current?.close)}
             activeIndicators={activeIndicators}

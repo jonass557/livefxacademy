@@ -209,6 +209,7 @@ export default function TradingDemo() {
       timeframe={timeframe}
       onSelectTimeframe={setTimeframe}
       liveQuote={selectedQuote}
+      allQuotes={quotes}
       positions={positions}
       orders={orders}
       onOpenTrade={() => setActiveTab('trade')}

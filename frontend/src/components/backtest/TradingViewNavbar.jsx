@@ -6,6 +6,7 @@ import {
   BarChart2, TrendingUp, Calendar, Newspaper, Users, Layers,
   Copy, Edit3, Download, FolderOpen, FilePlus, Zap, Star,
   Sliders, Eye, Volume2, ArrowUpCircle, ArrowDownCircle, MoreHorizontal,
+  Save, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../ui/button';
@@ -21,7 +22,43 @@ import {
   isFavoriteMarket,
   subscribeFavoriteMarkets,
 } from '../../lib/favoriteMarkets';
+import {
+  CHART_LAYOUT_GROUPS,
+  getLayoutTemplate,
+  formatLayoutRelativeTime,
+} from '../../lib/chartLayouts';
 import { demoApi } from '../../lib/demoApi';
+
+// Icône SVG précise de chaque grille multi-graphiques (1 à 16 graphiques)
+function LayoutGridIcon({ template, size = 18 }) {
+  const tpl = template || getLayoutTemplate('1x1');
+  const pad = 1.5;
+  const inner = 18 - pad * 2;
+  const gap = tpl.count >= 10 ? 0.55 : tpl.count >= 6 ? 0.8 : 1.1;
+  return (
+    <svg width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25" className="shrink-0">
+      <rect x={pad} y={pad} width={inner} height={inner} rx="1.6" />
+      {(tpl.cells || []).map((cell, idx) => {
+        if (tpl.count === 1) return null;
+        const x = pad + cell.x * inner + gap * 0.35;
+        const y = pad + cell.y * inner + gap * 0.35;
+        const w = Math.max(0.8, cell.w * inner - gap * 0.7);
+        const h = Math.max(0.8, cell.h * inner - gap * 0.7);
+        return (
+          <rect
+            key={idx}
+            x={x}
+            y={y}
+            width={w}
+            height={h}
+            rx="0.4"
+            strokeWidth={tpl.count >= 10 ? 0.75 : 1}
+          />
+        );
+      })}
+    </svg>
+  );
+}
 
 // Liste des fournisseurs de marché affichés dans la recherche de symbole (style TradingView)
 const SYMBOL_PROVIDERS = [
@@ -214,6 +251,7 @@ export default function TradingViewNavbar({
   currentPrice = null,
   tvSettings: externalTvSettings,
   onUpdateTvSettings,
+  layoutManager = null,
   className = '',
 }) {
   const { language } = useLanguageStore();
@@ -265,19 +303,35 @@ export default function TradingViewNavbar({
     } catch (_) { return []; }
   });
 
+  const [layoutGridOpen, setLayoutGridOpen] = useState(false);
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
+  const [saveAsModalOpen, setSaveAsModalOpen] = useState(false);
+  const [saveAsName, setSaveAsName] = useState('');
+  const [loadLayoutModalOpen, setLoadLayoutModalOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [layoutName, setLayoutName] = useState(() => {
-    try { return localStorage.getItem('lfx_current_layout_name') || 'Anonyme'; } catch (_) { return 'Anonyme'; }
+    try { return localStorage.getItem('lfx_current_layout_name') || 'My Layout'; } catch (_) { return 'My Layout'; }
   });
   const [autosave, setAutosave] = useState(true);
   const [shareLayout, setShareLayout] = useState(false);
   const [savedLayouts, setSavedLayouts] = useState(() => {
     try {
       const raw = localStorage.getItem('lfx_saved_layouts_v1');
-      return raw ? JSON.parse(raw) : [{ id: 'default', name: 'Anonyme', symbol: symbolName || symbol || 'EURUSD', tf: timeframe || 'H1', updatedAt: Date.now() }];
+      return raw ? JSON.parse(raw) : [{ id: 'default_my_layout', name: 'My Layout', templateId: '1x1', symbol: symbolName || symbol || 'EURUSD', tf: timeframe || 'H1', updatedAt: Date.now() }];
     } catch (_) { return []; }
   });
+
+  const activeLayoutObj = layoutManager?.activeLayout || {
+    id: 'default_my_layout',
+    name: layoutName || 'My Layout',
+    templateId: '1x1',
+    panes: [{ symbol: symbol || 'EURUSD', timeframe: timeframe || 'H1' }],
+    sync: { symbol: false, interval: false, dateRange: false },
+    updatedAt: Date.now(),
+  };
+  const currentTemplate = getLayoutTemplate(activeLayoutObj.templateId || '1x1');
+  const activeLayoutName = activeLayoutObj.name || layoutName || 'My Layout';
+  const effectiveSavedLayouts = layoutManager?.savedLayouts || savedLayouts;
 
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
@@ -307,6 +361,7 @@ export default function TradingViewNavbar({
         setSwitchMenuOpen(false);
         setTfMenuOpen(false);
         setCandleMenuOpen(false);
+        setLayoutGridOpen(false);
         setLayoutMenuOpen(false);
         setMoreMenuOpen(false);
       }
@@ -419,26 +474,62 @@ export default function TradingViewNavbar({
     toast.success(`${isEn ? 'Applied:' : 'Appliqué :'} ${tpl.name}`);
   };
 
-  // Actions Layout (Anonyme v)
+  // Actions Layout (My Layout)
   const handleSaveLayout = () => {
+    try { chartRef?.current?._lfxSaveDrawings?.(); } catch (_) {}
+    if (layoutManager?.saveLayout) {
+      const saved = layoutManager.saveLayout();
+      toast.success(`${isEn ? 'Layout saved:' : 'Layout enregistré :'} ${saved?.name || activeLayoutName}`);
+      setLayoutMenuOpen(false);
+      return;
+    }
     const entry = {
-      id: layoutName.toLowerCase().replace(/\s+/g, '_') || 'default',
-      name: layoutName,
+      id: activeLayoutName.toLowerCase().replace(/\s+/g, '_') || 'default_my_layout',
+      name: activeLayoutName,
+      templateId: currentTemplate.id,
       symbol: shortSymbol,
       tf: timeframe,
       indicators: Object.keys(activeIndicators).filter((k) => activeIndicators[k]),
       chartType: chartTypeKey,
       updatedAt: Date.now(),
     };
-    const next = [entry, ...savedLayouts.filter((l) => l.name !== layoutName)].slice(0, 12);
+    const next = [entry, ...savedLayouts.filter((l) => l.name !== activeLayoutName)].slice(0, 20);
     setSavedLayouts(next);
     try {
       localStorage.setItem('lfx_saved_layouts_v1', JSON.stringify(next));
-      localStorage.setItem('lfx_current_layout_name', layoutName);
-      chartRef?.current?._lfxSaveDrawings?.();
+      localStorage.setItem('lfx_current_layout_name', activeLayoutName);
     } catch (_) {}
-    toast.success(`${isEn ? 'Layout saved:' : 'Disposition enregistrée :'} ${layoutName}`);
+    toast.success(`${isEn ? 'Layout saved:' : 'Layout enregistré :'} ${activeLayoutName}`);
     setLayoutMenuOpen(false);
+  };
+
+  const handleConfirmSaveAs = (e) => {
+    e?.preventDefault?.();
+    const trimmed = saveAsName.trim();
+    if (!trimmed) return;
+    try { chartRef?.current?._lfxSaveDrawings?.(); } catch (_) {}
+    if (layoutManager?.saveLayoutAs) {
+      layoutManager.saveLayoutAs(trimmed);
+    } else {
+      setLayoutName(trimmed);
+      const entry = {
+        id: `layout_${Date.now()}`,
+        name: trimmed,
+        templateId: currentTemplate.id,
+        symbol: shortSymbol,
+        tf: timeframe,
+        updatedAt: Date.now(),
+      };
+      const next = [entry, ...savedLayouts].slice(0, 20);
+      setSavedLayouts(next);
+      try {
+        localStorage.setItem('lfx_saved_layouts_v1', JSON.stringify(next));
+        localStorage.setItem('lfx_current_layout_name', trimmed);
+      } catch (_) {}
+    }
+    toast.success(`${isEn ? 'Saved layout as:' : 'Layout enregistré sous :'} ${trimmed}`);
+    setSaveAsModalOpen(false);
+    setSaveAsName('');
   };
 
   const handleDownloadChartData = () => {
@@ -818,17 +909,48 @@ export default function TradingViewNavbar({
         {/* Espace flexible à droite */}
         <div className="flex-1 min-w-[2px]" />
 
-        {/* 9. Anonyme (Layout menu — TOUJOURS visible sur PC et mobile) */}
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); setLayoutMenuOpen((v) => !v); setSwitchMenuOpen(false); setTfMenuOpen(false); setCandleMenuOpen(false); setMoreMenuOpen(false); }}
-          className="flex items-center gap-1 h-7 px-1.5 sm:px-2 rounded-md hover:bg-muted text-xs font-medium text-foreground transition-colors shrink-0 cursor-pointer border border-border/40 bg-background/60"
-          title={isEn ? 'Manage Layouts' : 'Gérer les dispositions (Save, Autosave, Export CSV...)'}
-        >
-          <span className="inline-block w-3.5 h-3 border border-current rounded-[2px] shrink-0" />
-          <span className="max-w-[54px] sm:max-w-[82px] truncate">{layoutName}</span>
-          <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
-        </button>
+        {/* 9. My Layout (Sélecteur de grille multi-graphiques + Flèche actions Save/Load — TOUJOURS visible sur PC et mobile) */}
+        <div className="inline-flex items-center h-7 rounded-md border border-border/50 bg-background/75 shrink-0 overflow-hidden">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLayoutGridOpen((v) => !v);
+              setLayoutMenuOpen(false);
+              setSwitchMenuOpen(false);
+              setTfMenuOpen(false);
+              setCandleMenuOpen(false);
+              setMoreMenuOpen(false);
+            }}
+            className={`flex items-center gap-1.5 h-full px-1.5 sm:px-2 hover:bg-muted text-xs font-semibold text-foreground transition-colors cursor-pointer ${
+              layoutGridOpen ? 'bg-muted text-emerald-500' : ''
+            }`}
+            title={isEn ? 'Select multi-chart layout grid' : 'Afficher plusieurs graphiques (Grille My Layout)'}
+          >
+            <LayoutGridIcon template={currentTemplate} size={15} />
+            <span className="max-w-[60px] sm:max-w-[92px] truncate">{activeLayoutName}</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+          </button>
+          <span className="h-4 w-px bg-border/60 shrink-0" />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLayoutMenuOpen((v) => !v);
+              setLayoutGridOpen(false);
+              setSwitchMenuOpen(false);
+              setTfMenuOpen(false);
+              setCandleMenuOpen(false);
+              setMoreMenuOpen(false);
+            }}
+            className={`flex items-center justify-center h-full px-1.5 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer ${
+              layoutMenuOpen ? 'bg-muted text-foreground' : ''
+            }`}
+            title={isEn ? 'Save / Load chart layout' : 'Save layout, Save layout as, Load chart layout'}
+          >
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+        </div>
 
         {/* Actions secondaires directes (visibles sur grand écran 2xl+ ou hors mode backtest sur md+) */}
         <div className={`${isBacktest ? 'hidden 2xl:flex' : 'hidden md:flex'} items-center gap-0.5 shrink-0 border-l border-border/60 pl-1 ml-0.5`}>
@@ -1146,135 +1268,294 @@ export default function TradingViewNavbar({
         </div>
       )}
 
-      {/* ==================== DROPDOWN 9: ANONYME LAYOUT MENU ==================== */}
-      {layoutMenuOpen && (
+      {/* ==================== DROPDOWN 9A: MY LAYOUT GRID PICKER (1 à 16 GRAPHIQUES + SYNC IN LAYOUT) ==================== */}
+      {layoutGridOpen && typeof document !== 'undefined' && createPortal(
         <div
           data-chart-dropdown
-          className="fixed z-[120] right-2 sm:right-12 w-64 rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in zoom-in-95 duration-100"
+          className="fixed z-[9998] right-2 sm:right-12 w-[348px] sm:w-[392px] max-w-[calc(100vw-16px)] max-h-[82dvh] overflow-y-auto rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-2xl text-xs animate-in fade-in zoom-in-95 duration-100"
+          style={{ top: '46px' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="divide-y divide-border/40 px-2 py-1">
+            {CHART_LAYOUT_GROUPS.map((group) => (
+              <div key={group.count} className="flex items-center gap-2 py-1.5">
+                <span className="w-5 text-[11px] font-mono text-muted-foreground text-right shrink-0">
+                  {group.count}
+                </span>
+                <div className="flex flex-wrap items-center gap-1 flex-1">
+                  {group.templates.map((tpl) => {
+                    const isSelected = currentTemplate.id === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          layoutManager?.selectTemplate?.(tpl.id);
+                          setLayoutGridOpen(false);
+                          toast.success(`${activeLayoutName} · ${tpl.label}`);
+                        }}
+                        title={tpl.label}
+                        className={`flex items-center justify-center h-7 w-7 rounded-md border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500'
+                            : 'border-transparent hover:border-border hover:bg-muted text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <LayoutGridIcon template={tpl} size={18} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Section SYNC IN LAYOUT (Symbol, Interval, Date range) */}
+          <div className="border-t border-border/70 px-3 py-2.5 space-y-2 bg-muted/20">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              SYNC IN LAYOUT
+            </div>
+            {[
+              { key: 'symbol', label: 'Symbol' },
+              { key: 'interval', label: 'Interval' },
+              { key: 'dateRange', label: 'Date range' },
+            ].map((item) => {
+              const checked = Boolean(activeLayoutObj.sync?.[item.key]);
+              return (
+                <div key={item.key} className="flex items-center justify-between py-0.5">
+                  <span className="text-xs font-medium text-foreground">{item.label}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={checked}
+                    onClick={() => layoutManager?.updateSync?.(item.key, !checked)}
+                    className={`w-9 h-5 rounded-full transition-colors p-0.5 cursor-pointer ${
+                      checked ? 'bg-emerald-500' : 'bg-muted-foreground/30'
+                    }`}
+                  >
+                    <span
+                      className={`block w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
+                        checked ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ==================== DROPDOWN 9B: MY LAYOUT ACTIONS (Save layout, Save layout as..., CHART LAYOUTS, Load chart layout...) ==================== */}
+      {layoutMenuOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          data-chart-dropdown
+          className="fixed z-[9998] right-2 sm:right-12 w-64 rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in zoom-in-95 duration-100"
           style={{ top: '46px' }}
           onClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
             onClick={handleSaveLayout}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-muted font-medium"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-muted font-medium text-foreground cursor-pointer transition-colors"
           >
+            <Save className="h-4 w-4 text-muted-foreground shrink-0" />
             <span>Save layout</span>
-            <span className="text-[11px] text-muted-foreground">Ctrl + S</span>
           </button>
-          <div className="flex items-center justify-between px-3 py-2">
-            <span>Autosave</span>
-            <button
-              type="button"
-              onClick={() => setAutosave((v) => !v)}
-              className={`w-9 h-5 rounded-full transition-colors p-0.5 ${autosave ? 'bg-foreground' : 'bg-muted'}`}
-            >
-              <span className={`block w-4 h-4 rounded-full bg-background transition-transform ${autosave ? 'translate-x-4' : ''}`} />
-            </button>
-          </div>
-          <div className="flex items-center justify-between px-3 py-2">
-            <span>Share layout</span>
-            <button
-              type="button"
-              onClick={() => {
-                setShareLayout((v) => !v);
-                if (!shareLayout && navigator.clipboard) {
-                  navigator.clipboard.writeText(window.location.href).catch(() => {});
-                  toast.success(isEn ? 'Layout link copied!' : 'Lien de disposition copié !');
-                }
-              }}
-              className={`w-9 h-5 rounded-full transition-colors p-0.5 ${shareLayout ? 'bg-foreground' : 'bg-muted'}`}
-            >
-              <span className={`block w-4 h-4 rounded-full bg-background transition-transform ${shareLayout ? 'translate-x-4' : ''}`} />
-            </button>
-          </div>
+
           <button
             type="button"
             onClick={() => {
-              const copyName = window.prompt(isEn ? 'Copy layout name:' : 'Nom de la copie :', `${layoutName} (Copy)`);
-              if (copyName?.trim()) {
-                setLayoutName(copyName.trim());
-                setTimeout(handleSaveLayout, 20);
-              }
+              setSaveAsName(`${activeLayoutName} (${currentTemplate.count})`);
+              setLayoutMenuOpen(false);
+              setSaveAsModalOpen(true);
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-muted"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-muted font-medium text-foreground cursor-pointer transition-colors"
           >
-            <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-            <span>Make a copy...</span>
+            <FilePlus className="h-4 w-4 text-muted-foreground shrink-0" />
+            <span>Save layout as...</span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              const nextName = window.prompt(isEn ? 'Rename layout:' : 'Renommer la disposition :', layoutName);
-              if (nextName?.trim()) {
-                setLayoutName(nextName.trim());
-                try { localStorage.setItem('lfx_current_layout_name', nextName.trim()); } catch (_) {}
-                toast.success(`${isEn ? 'Renamed to' : 'Renommé en'} ${nextName.trim()}`);
-                setLayoutMenuOpen(false);
-              }
-            }}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-muted"
-          >
-            <Edit3 className="h-3.5 w-3.5 text-muted-foreground" />
-            <span>Rename...</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadChartData}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-muted"
-          >
-            <Download className="h-3.5 w-3.5 text-muted-foreground" />
-            <span>Download chart data...</span>
-          </button>
-          <div className="my-1 border-t border-border/60" />
-          <button
-            type="button"
-            onClick={() => {
-              const newName = window.prompt(isEn ? 'New layout name:' : 'Nom de la nouvelle disposition :', 'Nouvelle analyse');
-              if (newName?.trim()) {
-                setLayoutName(newName.trim());
-                try { localStorage.setItem('lfx_current_layout_name', newName.trim()); } catch (_) {}
-                setLayoutMenuOpen(false);
-              }
-            }}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-muted"
-          >
-            <FilePlus className="h-3.5 w-3.5 text-muted-foreground" />
-            <span>Create new layout...</span>
-          </button>
-          <div className="my-1 border-t border-border/60" />
-          <div className="px-3 py-1 text-[10px] font-semibold uppercase text-muted-foreground">RECENTLY USED</div>
-          <div className="mx-1.5 rounded-lg bg-foreground text-background px-3 py-2 mb-1">
-            <div className="font-bold">{layoutName}</div>
-            <div className="text-[11px] opacity-80">{shortSymbol}, {timeframe}</div>
+
+          <div className="my-1.5 border-t border-border/60" />
+
+          <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            CHART LAYOUTS
           </div>
-          <div className="max-h-32 overflow-y-auto px-1 space-y-0.5">
-            {savedLayouts.filter((l) => l.name !== layoutName).map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                onClick={() => {
-                  setLayoutName(l.name);
-                  if (l.tf) onSelectTimeframe?.(l.tf);
-                  setLayoutMenuOpen(false);
-                  toast.success(`${isEn ? 'Opened layout:' : 'Disposition chargée :'} ${l.name}`);
-                }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-muted text-left"
-              >
-                <span className="font-medium truncate">{l.name}</span>
-                <span className="text-[10px] text-muted-foreground">{l.symbol}, {l.tf}</span>
+
+          {/* Carte verte du layout actif actuel (exactement comme la capture 2) */}
+          <button
+            type="button"
+            onClick={() => {
+              setLayoutMenuOpen(false);
+              setLayoutGridOpen(true);
+            }}
+            className="w-full text-left rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2.5 my-1 transition-colors cursor-pointer shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-[13px] truncate">{activeLayoutName}</span>
+              <LayoutGridIcon template={currentTemplate} size={15} />
+            </div>
+            <div className="text-[11px] text-white/85 mt-0.5">
+              {currentTemplate.label} · {formatLayoutRelativeTime(activeLayoutObj.updatedAt, isEn)}
+            </div>
+          </button>
+
+          <div className="my-1.5 border-t border-border/60" />
+
+          <button
+            type="button"
+            onClick={() => {
+              setLayoutMenuOpen(false);
+              setLoadLayoutModalOpen(true);
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-muted font-medium text-foreground cursor-pointer transition-colors"
+          >
+            <FolderOpen className="h-4 w-4 text-muted-foreground shrink-0" />
+            <span>Load chart layout...</span>
+          </button>
+        </div>,
+        document.body
+      )}
+
+      {/* ==================== MODAL: SAVE LAYOUT AS... ==================== */}
+      {saveAsModalOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          data-chart-dropdown
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 backdrop-blur-xs p-3"
+          onClick={() => setSaveAsModalOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmSaveAs}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border bg-card text-card-foreground shadow-2xl p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold">{isEn ? 'Save layout as...' : 'Enregistrer le layout sous...'}</h3>
+              <button type="button" onClick={() => setSaveAsModalOpen(false)} className="p-1 rounded-lg hover:bg-muted cursor-pointer">
+                <X className="h-4 w-4" />
               </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => { handleSaveLayout(); }}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-muted border-t border-border/60 mt-1"
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs text-muted-foreground font-medium">
+                {isEn ? 'Layout name' : 'Nom du layout'}
+              </label>
+              <input
+                type="text"
+                autoFocus
+                value={saveAsName}
+                onChange={(e) => setSaveAsName(e.target.value)}
+                placeholder="Ex: Scalp EURUSD + GBPJPY"
+                className="w-full h-9 rounded-lg border bg-background px-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                {currentTemplate.label} ({(activeLayoutObj.panes || []).map((p) => String(p.symbol).replace(/^(frx|cry)/i, '')).join(', ')})
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button type="button" size="sm" variant="outline" onClick={() => setSaveAsModalOpen(false)}>
+                {isEn ? 'Cancel' : 'Annuler'}
+              </Button>
+              <Button type="submit" size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                {isEn ? 'Save' : 'Enregistrer'}
+              </Button>
+            </div>
+          </form>
+        </div>,
+        document.body
+      )}
+
+      {/* ==================== MODAL: LOAD CHART LAYOUT... ==================== */}
+      {loadLayoutModalOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          data-chart-dropdown
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 backdrop-blur-xs p-3"
+          onClick={() => setLoadLayoutModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md max-h-[80dvh] flex flex-col rounded-2xl border bg-card text-card-foreground shadow-2xl overflow-hidden"
           >
-            <span className="flex items-center gap-2"><FolderOpen className="h-3.5 w-3.5 text-muted-foreground" /> Open layout...</span>
-            <span className="text-[11px] text-muted-foreground">Dot</span>
-          </button>
-        </div>
+            <div className="flex items-center justify-between px-4 py-3 border-b shrink-0">
+              <div className="flex items-center gap-2">
+                <FolderOpen className="h-4 w-4 text-emerald-500" />
+                <h3 className="text-sm font-bold">{isEn ? 'Load chart layout' : 'Charger un layout graphique'}</h3>
+              </div>
+              <button type="button" onClick={() => setLoadLayoutModalOpen(false)} className="p-1 rounded-lg hover:bg-muted cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+              {effectiveSavedLayouts.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-6">
+                  {isEn ? 'No saved layouts yet. Use "Save layout" or "Save layout as..." first.' : 'Aucun layout enregistré. Utilisez « Save layout » ou « Save layout as... ».'}
+                </p>
+              ) : (
+                effectiveSavedLayouts.map((item) => {
+                  const tpl = getLayoutTemplate(item.templateId || '1x1');
+                  const isCurrent = item.id === activeLayoutObj.id;
+                  const panesPreview = Array.isArray(item.panes) && item.panes.length > 0
+                    ? item.panes.slice(0, 4).map((p) => `${String(p.symbol || '').replace(/^(frx|cry)/i, '')} ${p.timeframe || ''}`).join(' · ')
+                    : `${item.symbol || shortSymbol} ${item.tf || timeframe}`;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border transition-colors ${
+                        isCurrent ? 'border-emerald-500/70 bg-emerald-500/10' : 'border-border/60 hover:bg-muted/60'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (layoutManager?.loadLayout) {
+                            layoutManager.loadLayout(item);
+                          } else {
+                            setLayoutName(item.name);
+                            if (item.tf) onSelectTimeframe?.(item.tf);
+                          }
+                          setLoadLayoutModalOpen(false);
+                          toast.success(`${isEn ? 'Loaded layout:' : 'Layout chargé :'} ${item.name}`);
+                        }}
+                        className="flex-1 flex items-center gap-3 text-left min-w-0 cursor-pointer"
+                      >
+                        <div className={`p-1.5 rounded-lg border ${isCurrent ? 'border-emerald-500 text-emerald-500 bg-emerald-500/10' : 'border-border bg-muted/40 text-foreground'}`}>
+                          <LayoutGridIcon template={tpl} size={18} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold truncate">{item.name}</span>
+                            {isCurrent && (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-500 text-white font-bold shrink-0">
+                                {isEn ? 'Active' : 'Actif'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground truncate">
+                            {tpl.label} · {formatLayoutRelativeTime(item.updatedAt, isEn)}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground/80 truncate mt-0.5">
+                            {panesPreview}
+                          </div>
+                        </div>
+                      </button>
+                      {!isCurrent && layoutManager?.deleteLayout && (
+                        <button
+                          type="button"
+                          onClick={() => layoutManager.deleteLayout(item.id)}
+                          title={isEn ? 'Delete layout' : 'Supprimer ce layout'}
+                          className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* ==================== MODAL 2: SYMBOL SEARCH & PROVIDERS ==================== */}

@@ -18,6 +18,7 @@ import {
 } from './chartShared';
 import TradingViewNavbar, { getStoredTvSettings } from './TradingViewNavbar';
 import TradingViewSidebar from './TradingViewSidebar';
+import MultiChartPane, { useMultiChartLayout } from './MultiChartPane';
 import {
   TradingViewStatusLine,
   TradingViewBottomBar,
@@ -178,6 +179,39 @@ export default function ReplayChart({
   restoreDrawingsRef.current = overlayManager.restoreDrawings;
   const saveDrawingsRef = useRef(overlayManager.saveDrawings);
   saveDrawingsRef.current = overlayManager.saveDrawings;
+
+  const {
+    activeLayout,
+    template: layoutTemplate,
+    isMulti,
+    activePaneIdx,
+    setActivePaneIdx,
+    maximizedPaneIdx,
+    toggleMaximizePane,
+    syncedViewport,
+    setSyncedViewport,
+    layoutManager,
+    activeNavbarSymbol,
+    activeNavbarSymbolName,
+    activeNavbarTimeframe,
+    handleNavbarSelectSymbol,
+    handleNavbarSelectTimeframe,
+    handlePaneChangeTimeframe,
+    handlePaneRequestSymbol,
+  } = useMultiChartLayout({
+    mode: 'backtest',
+    symbol: symbol || 'frxEURUSD',
+    symbolName,
+    timeframe,
+    symbols,
+    onSelectSymbol,
+    onSelectTimeframe,
+    chartRef,
+    containerRef,
+  });
+
+  const showGrid = isMulti && maximizedPaneIdx === null;
+  const showPane0 = !isMulti || maximizedPaneIdx === null || maximizedPaneIdx === 0;
 
   const mergedCandles = useMemo(() => {
     const base = Array.isArray(candles) ? candles : [];
@@ -1510,13 +1544,13 @@ export default function ReplayChart({
         <TradingViewNavbar
           chartRef={chartRef}
           containerRef={containerRef}
-          symbol={symbol || symbolName}
-          symbolName={symbolName}
+          symbol={activeNavbarSymbol}
+          symbolName={activeNavbarSymbolName}
           symbols={symbols}
-          onSelectSymbol={onSelectSymbol}
-          timeframe={timeframe}
+          onSelectSymbol={handleNavbarSelectSymbol}
+          timeframe={activeNavbarTimeframe}
           timeframes={timeframes}
-          onSelectTimeframe={onSelectTimeframe}
+          onSelectTimeframe={handleNavbarSelectTimeframe}
           activeIndicators={activeIndicators}
           setActiveIndicators={setActiveIndicators}
           panesRef={indicatorPanesRef}
@@ -1550,6 +1584,7 @@ export default function ReplayChart({
           currentPrice={cur?.close}
           tvSettings={tvSettings}
           onUpdateTvSettings={setTvSettings}
+          layoutManager={layoutManager}
           accountInfo={{
             balance,
             equity,
@@ -2021,13 +2056,48 @@ export default function ReplayChart({
             panesRef={indicatorPanesRef}
           />
           <div
-            className={`relative flex-1 min-h-0 w-full rounded-none border-0 overflow-hidden transition-colors ${
+            className={`relative flex-1 min-h-0 w-full overflow-hidden ${showGrid ? 'grid gap-[2px] bg-border/80' : 'flex'}`}
+            style={{
+              height: chartHeight,
+              ...(showGrid ? {
+                gridTemplateColumns: layoutTemplate.gridCols,
+                gridTemplateRows: layoutTemplate.gridRows,
+              } : {}),
+            }}
+          >
+          <div
+            onMouseDown={() => isMulti && setActivePaneIdx(0)}
+            onTouchStart={() => isMulti && setActivePaneIdx(0)}
+            className={`relative flex-1 min-h-0 min-w-0 w-full h-full rounded-none border-0 overflow-hidden transition-colors ${
               isCutting ? 'cursor-crosshair' : ''
+            } ${!showPane0 ? 'hidden' : ''} ${
+              isMulti && maximizedPaneIdx === null
+                ? (activePaneIdx === 0 ? 'ring-2 ring-inset ring-primary/80 z-10' : 'ring-1 ring-inset ring-border/70')
+                : ''
             }`}
-            style={{ height: chartHeight, backgroundColor: chartColors?.bgColor || undefined }}
+            style={{
+              backgroundColor: chartColors?.bgColor || undefined,
+              ...(showGrid && layoutTemplate.cells?.[0]
+                ? { gridColumn: layoutTemplate.cells[0].col, gridRow: layoutTemplate.cells[0].row }
+                : {}),
+            }}
             data-chart-container
             onClick={handleContainerClick}
           >
+          {isMulti && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActivePaneIdx(0);
+                toggleMaximizePane(0);
+              }}
+              title={maximizedPaneIdx === 0 ? 'Revenir à la grille multi-graphiques' : 'Agrandir ce graphique'}
+              className="absolute right-1.5 top-1 z-30 flex items-center justify-center h-6 w-6 rounded-md bg-background/85 hover:bg-muted border border-border/50 text-foreground shadow-xs cursor-pointer"
+            >
+              {maximizedPaneIdx === 0 ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+            </button>
+          )}
           <ChartStyleSettingsModal
             open={styleModalOpen}
             onClose={() => setStyleModalOpen(false)}
@@ -2075,6 +2145,7 @@ export default function ReplayChart({
             pip={pip}
             onBuy={() => handleOpenMarket('buy')}
             onSell={() => handleOpenMarket('sell')}
+            onOpenSymbolPicker={() => handlePaneRequestSymbol(0)}
             showBuySell={tvSettings.statusBuySellButtons !== false}
           />
 
@@ -2171,10 +2242,41 @@ export default function ReplayChart({
             }}
           />
         </div>
+
+        {/* Panneaux graphiques secondaires (My Layout : 2 à 16 graphiques) */}
+        {isMulti && layoutTemplate.cells.slice(1).map((cell, offset) => {
+          const pIdx = offset + 1;
+          const isHidden = maximizedPaneIdx !== null && maximizedPaneIdx !== pIdx;
+          if (isHidden) return null;
+          const paneCfg = activeLayout.panes?.[pIdx] || { symbol: 'frxGBPJPY', timeframe };
+          return (
+            <MultiChartPane
+              key={`bt-pane-${pIdx}`}
+              paneIndex={pIdx}
+              mode="backtest"
+              symbol={paneCfg.symbol}
+              timeframe={paneCfg.timeframe || timeframe}
+              symbols={symbols}
+              chartColors={chartColors}
+              isActive={activePaneIdx === pIdx}
+              isMaximized={maximizedPaneIdx === pIdx}
+              compact={layoutTemplate.count >= 6}
+              onActivate={setActivePaneIdx}
+              onToggleMaximize={toggleMaximizePane}
+              onRequestChangeSymbol={handlePaneRequestSymbol}
+              onChangeTimeframe={handlePaneChangeTimeframe}
+              syncDateRange={Boolean(activeLayout.sync?.dateRange)}
+              syncedViewport={syncedViewport}
+              onViewportBroadcast={setSyncedViewport}
+              style={showGrid ? { gridColumn: cell.col, gridRow: cell.row } : { flex: 1 }}
+            />
+          );
+        })}
+        </div>
           <TradingViewRightBar
             symbols={symbols}
-            symbol={symbol || symbolName}
-            onSelectSymbol={onSelectSymbol}
+            symbol={activeNavbarSymbol}
+            onSelectSymbol={handleNavbarSelectSymbol}
             alertsManager={alertsManager}
             onOpenAlertModal={() => {
               setAlertTargetPrice(cur?.close ? String(cur.close) : '');
