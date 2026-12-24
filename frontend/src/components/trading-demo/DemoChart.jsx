@@ -811,6 +811,10 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     syncedViewport,
     setSyncedViewport,
     layoutManager,
+    registerPaneController,
+    activeChartRef,
+    activeContainerRef,
+    unifiedOverlayManager,
     activeNavbarSymbol,
     activeNavbarSymbolName,
     activeNavbarTimeframe,
@@ -828,6 +832,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     onSelectTimeframe,
     chartRef,
     containerRef,
+    primaryOverlayManager: overlayManager,
   });
 
   const wrapClass = fullscreen
@@ -842,8 +847,8 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
       <div className={wrapClass}>
         {/* Barre TradingView exacte avec My Layout multi-graphiques */}
         <TradingViewNavbar
-          chartRef={chartRef}
-          containerRef={containerRef}
+          chartRef={activeChartRef}
+          containerRef={activeContainerRef}
           symbol={activeNavbarSymbol}
           symbolName={activeNavbarSymbolName}
           symbols={symbols}
@@ -876,8 +881,8 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
 
         <div className="flex flex-1 min-h-0 w-full overflow-hidden">
           <TradingViewSidebar
-            chartRef={chartRef}
-            overlayManager={overlayManager}
+            chartRef={activeChartRef}
+            overlayManager={unifiedOverlayManager}
             activeIndicators={activeIndicators}
             setActiveIndicators={setActiveIndicators}
             panesRef={panesRef}
@@ -1115,6 +1120,12 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
               onToggleMaximize={toggleMaximizePane}
               onRequestChangeSymbol={handlePaneRequestSymbol}
               onChangeTimeframe={handlePaneChangeTimeframe}
+              onRegisterController={registerPaneController}
+              onAddAlert={(price) => handleAddAlert(price)}
+              onOpenTrade={() => {
+                setFullscreen(false);
+                onOpenTrade?.();
+              }}
               syncDateRange={Boolean(activeLayout.sync?.dateRange)}
               syncedViewport={syncedViewport}
               onViewportBroadcast={setSyncedViewport}
@@ -1130,10 +1141,10 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             alertsManager={alertsManager}
             onOpenAlertModal={() => handleAddAlert(lastRef.current?.close)}
             activeIndicators={activeIndicators}
-            overlayManager={overlayManager}
+            overlayManager={unifiedOverlayManager}
           />
         </div>
-        <TradingViewBottomBar chartRef={chartRef} containerRef={containerRef} />
+        <TradingViewBottomBar chartRef={activeChartRef} containerRef={activeContainerRef} />
       </div>
     </ChartErrorBoundary>
   );

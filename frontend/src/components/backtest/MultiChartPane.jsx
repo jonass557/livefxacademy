@@ -14,10 +14,13 @@ import {
 } from '../../lib/chartLayouts';
 import {
   buildKLineStyles,
+  ChartHoverNavBar,
+  ChartWatermark,
   configureMT4Chart,
   detectPriceDigits,
   ensureCustomOverlaysAndIndicators,
   resetPriceY,
+  SelectedOverlayBar,
   setChartCandlesData,
   setChartLatestPrice,
   useCandleCountdown,
@@ -26,6 +29,7 @@ import {
 
 /**
  * Hook partagé de gestion du Multi-Chart Layout ("My Layout") pour Trading Démo et Backtesting.
+ * Coordonne les outils de dessin, la barre latérale, les raccourcis et la capture sur TOUS les graphiques de la grille.
  */
 export function useMultiChartLayout({
   mode = 'demo',
@@ -37,6 +41,7 @@ export function useMultiChartLayout({
   onSelectTimeframe,
   chartRef,
   containerRef,
+  primaryOverlayManager = null,
 }) {
   const [activeLayout, setActiveLayout] = useState(() =>
     loadActiveLayout(mode, symbol || (mode === 'backtest' ? 'frxEURUSD' : 'EURUSD'), timeframe || 'H1')
@@ -45,6 +50,28 @@ export function useMultiChartLayout({
   const [activePaneIdx, setActivePaneIdx] = useState(0);
   const [maximizedPaneIdx, setMaximizedPaneIdx] = useState(null);
   const [syncedViewport, setSyncedViewport] = useState(null);
+  const [, setRegistryTick] = useState(0);
+
+  // Registre en direct des contrôleurs de chaque panneau (paneIndex -> { chartRef, containerRef, overlayManager })
+  const paneControllersRef = useRef(new Map());
+  const primaryOmRef = useRef(primaryOverlayManager);
+  primaryOmRef.current = primaryOverlayManager;
+
+  // Toujours maintenir le panneau 0 à jour dans le registre
+  paneControllersRef.current.set(0, {
+    chartRef,
+    containerRef,
+    overlayManager: primaryOverlayManager,
+  });
+
+  const registerPaneController = useCallback((paneIdx, controller) => {
+    if (controller) {
+      paneControllersRef.current.set(paneIdx, controller);
+    } else {
+      paneControllersRef.current.delete(paneIdx);
+    }
+    setRegistryTick((t) => (t + 1) % 100000);
+  }, []);
 
   const template = useMemo(() => getLayoutTemplate(activeLayout?.templateId || '1x1'), [activeLayout?.templateId]);
   const isMulti = template.count > 1;
@@ -285,6 +312,129 @@ export function useMultiChartLayout({
     deleteLayout,
   }), [activeLayout, savedLayouts, selectTemplate, updateSync, saveLayout, saveLayoutAs, loadLayout, deleteLayout]);
 
+  // Ref dynamique pointant toujours vers le graphique / conteneur du panneau actuellement actif (ou maximisé)
+  const effectiveIdx = maximizedPaneIdx != null ? maximizedPaneIdx : activePaneIdx;
+  const effectiveIdxRef = useRef(effectiveIdx);
+  effectiveIdxRef.current = effectiveIdx;
+
+  const activeChartRef = useMemo(() => ({
+    get current() {
+      const ctrl = paneControllersRef.current.get(effectiveIdxRef.current) || paneControllersRef.current.get(0);
+      return ctrl?.chartRef?.current || chartRef?.current || null;
+    },
+  }), [chartRef]);
+
+  const activeContainerRef = useMemo(() => ({
+    get current() {
+      const ctrl = paneControllersRef.current.get(effectiveIdxRef.current) || paneControllersRef.current.get(0);
+      return ctrl?.containerRef?.current || containerRef?.current || null;
+    },
+  }), [containerRef]);
+
+  // Gestionnaire d'outils unifié multi-graphiques :
+  // - Sélectionner un outil l'arme sur TOUS les graphiques visibles : dès que l'utilisateur clique sur le graphique de son choix,
+  //   l'outil se trace dessus et se désarme automatiquement sur les autres.
+  // - Aimant, Gomme, Verrouillage, Masquage, Continuer à dessiner se synchronisent sur tous les graphiques.
+  // - Annuler / Rétablir / Supprimer / Liste d'objets agissent sur le graphique actif.
+  const activeCtrl = paneControllersRef.current.get(effectiveIdx) || paneControllersRef.current.get(0);
+  const activeOm = activeCtrl?.overlayManager || primaryOverlayManager;
+
+  const unifiedOverlayManager = useMemo(() => {
+    const getAllManagers = () => {
+      const list = [];
+      paneControllersRef.current.forEach((ctrl, idx) => {
+        if (idx < template.count && ctrl?.overlayManager) {
+          list.push(ctrl.overlayManager);
+        }
+      });
+      if (!list.length && primaryOmRef.current) list.push(primaryOmRef.current);
+      return list;
+    };
+    const getActiveManager = () => {
+      const ctrl = paneControllersRef.current.get(effectiveIdxRef.current) || paneControllersRef.current.get(0);
+      return ctrl?.overlayManager || primaryOmRef.current;
+    };
+
+    return {
+      selectedOverlay: activeOm?.selectedOverlay || primaryOverlayManager?.selectedOverlay || null,
+      setSelectedOverlay: (ov) => {
+        if (!ov) {
+          getAllManagers().forEach((m) => m.setSelectedOverlay?.(null));
+        } else {
+          getActiveManager()?.setSelectedOverlay?.(ov);
+        }
+      },
+      createDrawing: (name, extra = {}) => {
+        const managers = getAllManagers();
+        let firstId = null;
+        managers.forEach((m) => {
+          try {
+            const id = m.createDrawing?.(name, extra);
+            if (!firstId && id) firstId = id;
+          } catch (_) {}
+        });
+        return firstId;
+      },
+      cancelPendingDrawing: () => {
+        getAllManagers().forEach((m) => {
+          try { m.cancelPendingDrawing?.(); } catch (_) {}
+        });
+      },
+      deleteOverlay: (target) => {
+        getAllManagers().forEach((m) => {
+          try { m.deleteOverlay?.(target); } catch (_) {}
+        });
+      },
+      deleteSelected: () => {
+        getAllManagers().forEach((m) => {
+          if (m.selectedOverlay) {
+            try { m.deleteSelected?.(); } catch (_) {}
+          }
+        });
+      },
+      deleteAllDrawings: () => {
+        getActiveManager()?.deleteAllDrawings?.();
+      },
+      saveDrawings: () => {
+        getAllManagers().forEach((m) => {
+          try { m.saveDrawings?.(); } catch (_) {}
+        });
+      },
+      restoreDrawings: (opts) => {
+        getAllManagers().forEach((m) => {
+          try { m.restoreDrawings?.(opts); } catch (_) {}
+        });
+      },
+      undoDrawing: () => Boolean(getActiveManager()?.undoDrawing?.()),
+      redoDrawing: () => Boolean(getActiveManager()?.redoDrawing?.()),
+      listDrawings: () => getActiveManager()?.listDrawings?.() || [],
+      pasteCopiedOverlay: (pt) => Boolean(getActiveManager()?.pasteCopiedOverlay?.(pt)),
+      canUndo: Boolean(activeOm?.canUndo),
+      canRedo: Boolean(activeOm?.canRedo),
+      magnetMode: primaryOverlayManager?.magnetMode || 'off',
+      setMagnetMode: (modeVal) => {
+        getAllManagers().forEach((m) => m.setMagnetMode?.(modeVal));
+      },
+      keepDrawing: Boolean(primaryOverlayManager?.keepDrawing),
+      setKeepDrawing: (val) => {
+        getAllManagers().forEach((m) => m.setKeepDrawing?.(val));
+      },
+      eraserMode: Boolean(primaryOverlayManager?.eraserMode),
+      setEraserMode: (val) => {
+        getAllManagers().forEach((m) => m.setEraserMode?.(val));
+      },
+      drawingsLocked: Boolean(primaryOverlayManager?.drawingsLocked),
+      setDrawingsLocked: (val) => {
+        getAllManagers().forEach((m) => m.setDrawingsLocked?.(val));
+      },
+      drawingsHidden: Boolean(primaryOverlayManager?.drawingsHidden),
+      setDrawingsVisible: (val) => {
+        getAllManagers().forEach((m) => m.setDrawingsVisible?.(val));
+      },
+      drawingCount: activeOm?.drawingCount || 0,
+    };
+  }, [activeOm, primaryOverlayManager, template.count]);
+
   return {
     activeLayout,
     template,
@@ -296,6 +446,10 @@ export function useMultiChartLayout({
     syncedViewport,
     setSyncedViewport,
     layoutManager,
+    registerPaneController,
+    activeChartRef,
+    activeContainerRef,
+    unifiedOverlayManager,
     activeNavbarSymbol,
     activeNavbarSymbolName,
     activeNavbarTimeframe,
@@ -368,6 +522,9 @@ export default function MultiChartPane({
   onToggleMaximize,
   onRequestChangeSymbol,
   onChangeTimeframe,
+  onRegisterController,
+  onAddAlert,
+  onOpenTrade,
   syncDateRange = false,
   syncedViewport = null,
   onViewportBroadcast,
@@ -390,6 +547,21 @@ export default function MultiChartPane({
   });
   const restoreRef = useRef(overlayManager.restoreDrawings);
   restoreRef.current = overlayManager.restoreDrawings;
+
+  // Enregistrer ce panneau dans le registre multi-graphiques pour que TOUS les outils de la sidebar fonctionnent dessus
+  useEffect(() => {
+    onRegisterController?.(paneIndex, {
+      chartRef,
+      containerRef,
+      overlayManager,
+    });
+  }, [paneIndex, overlayManager, onRegisterController]);
+
+  useEffect(() => {
+    return () => {
+      onRegisterController?.(paneIndex, null);
+    };
+  }, [paneIndex, onRegisterController]);
 
   // Initialisation KLineCharts + ResizeObserver automatique quand la grille change
   useEffect(() => {
@@ -554,6 +726,7 @@ export default function MultiChartPane({
 
   return (
     <div
+      data-chart-container
       onMouseDown={() => onActivate?.(paneIndex)}
       onTouchStart={() => onActivate?.(paneIndex)}
       style={{
@@ -566,6 +739,17 @@ export default function MultiChartPane({
           : 'ring-1 ring-inset ring-border/70'
       }`}
     >
+      {/* Barre d'action flottante TradingView pour personnaliser/supprimer tout outil posé sur ce graphique */}
+      {overlayManager?.selectedOverlay && (
+        <SelectedOverlayBar
+          overlay={overlayManager.selectedOverlay}
+          chartRef={chartRef}
+          onDelete={overlayManager.deleteSelected}
+          onDeselect={() => overlayManager.setSelectedOverlay(null)}
+          onCreateLimitOrder={() => onOpenTrade?.()}
+          onAddAlert={(price) => onAddAlert?.(price)}
+        />
+      )}
       {/* Barre d'état compacte façon TradingView sur chaque graphique secondaire */}
       <div className="pointer-events-none absolute left-1.5 top-1 z-20 flex flex-wrap items-center gap-1 max-w-[calc(100%-46px)]">
         <div className="pointer-events-auto inline-flex flex-wrap items-center gap-1 rounded-md bg-background/85 backdrop-blur-xs px-1.5 py-0.5 text-[10px] sm:text-[11px] border border-border/40 shadow-xs">
@@ -665,6 +849,10 @@ export default function MultiChartPane({
         className="w-full h-full cursor-crosshair"
         style={{ width: '100%', height: '100%', touchAction: 'none', overscrollBehavior: 'contain' }}
       />
+
+      {/* Boutons Zoom/Scroll au survol en bas + Logo LiveFX toujours visible (grille ET Fullscreen) */}
+      <ChartHoverNavBar chartRef={chartRef} containerRef={containerRef} />
+      <ChartWatermark bgColor={chartColors?.bgColor} compact={!isMaximized && compact} />
 
       {loading && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/55 z-30 pointer-events-none">

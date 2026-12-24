@@ -3367,6 +3367,7 @@ const SINGLE_POINT_OVERLAY_TOOLS = new Set([
 export function useChartOverlayManager(chartRef, containerRef, options = {}) {
   const [selectedOverlay, setSelectedOverlay] = useState(null);
   const [, setEditTick] = useState(0);
+  const managerIdRef = useRef(`om_${Math.random().toString(36).slice(2, 10)}`);
   const drawingOverlayIdRef = useRef(null);
   const touchDragInfoRef = useRef(null);
   const activeOverlayIdsRef = useRef(new Set());
@@ -3793,7 +3794,19 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
 
   // Garantit que le défilement gauche-droite et le zoom restent toujours actifs au repos + synchronise la visibilité des poignées d'étirement
   useEffect(() => {
-    setActiveSelectedOverlayId(selectedOverlay?.id || null);
+    if (selectedOverlay?.id) {
+      setActiveSelectedOverlayId(selectedOverlay.id);
+      try {
+        window.dispatchEvent(new CustomEvent('lfx-overlay-selected', {
+          detail: { managerId: managerIdRef.current, overlayId: selectedOverlay.id },
+        }));
+      } catch (_) {}
+    } else if (!selectedOverlay) {
+      // Ne vider l'ID global que s'il appartenait à un overlay de ce gestionnaire
+      if (activeSelectedOverlayId && activeOverlayIdsRef.current.has(activeSelectedOverlayId)) {
+        setActiveSelectedOverlayId(null);
+      }
+    }
     const chart = chartRef?.current;
     if (!chart) return;
     if (!drawingOverlayIdRef.current && !touchDragInfoRef.current) {
@@ -3812,6 +3825,50 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
       } catch (_) {}
     };
   }, [selectedOverlay, chartRef]);
+
+  // Annule un outil armé en attente non encore posé (utilisé lors d'un dessin multi-graphiques sur un autre panneau)
+  const cancelPendingDrawing = useCallback(() => {
+    const chart = chartRef?.current;
+    if (drawingOverlayIdRef.current && chart) {
+      const pendingId = drawingOverlayIdRef.current;
+      const pendingOv = chart.getOverlayById?.(pendingId);
+      const isUnplaced = !pendingOv || !Array.isArray(pendingOv.points) || pendingOv.points.length === 0 || pendingOv.points[0]?.value == null;
+      if (isUnplaced) {
+        try { chart.removeOverlay({ id: pendingId }); } catch (_) {}
+        activeOverlayIdsRef.current.delete(pendingId);
+      } else {
+        finalizeOverlayInstance(chart, pendingOv);
+      }
+      drawingOverlayIdRef.current = null;
+      touchDragInfoRef.current = null;
+      try {
+        chart._lfxIsOverlayActive = false;
+        chart._chartStore?.getOverlayStore()?.progressInstanceComplete?.();
+        chart.setScrollEnabled?.(true);
+        chart.setZoomEnabled?.(true);
+      } catch (_) {}
+    }
+  }, [chartRef]);
+
+  // Coordination multi-graphiques : dès qu'un autre panneau commence un tracé ou sélectionne un outil, désarmer/désélectionner celui-ci
+  useEffect(() => {
+    const onDrawingClaimed = (e) => {
+      if (e?.detail?.managerId && e.detail.managerId !== managerIdRef.current) {
+        cancelPendingDrawing();
+      }
+    };
+    const onOverlaySelectedOther = (e) => {
+      if (e?.detail?.managerId && e.detail.managerId !== managerIdRef.current) {
+        setSelectedOverlay(null);
+      }
+    };
+    window.addEventListener('lfx-drawing-claimed', onDrawingClaimed);
+    window.addEventListener('lfx-overlay-selected', onOverlaySelectedOther);
+    return () => {
+      window.removeEventListener('lfx-drawing-claimed', onDrawingClaimed);
+      window.removeEventListener('lfx-overlay-selected', onOverlaySelectedOther);
+    };
+  }, [cancelPendingDrawing]);
 
   // Raccourci clavier Suppr / Backspace pour supprimer l'outil actif, ou Echap/Entrée pour finaliser le tracé
   useEffect(() => {
@@ -4445,6 +4502,13 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
         const ov = chart.getOverlayById?.(ovId);
         const pt1 = pxToPt(chart, x, y);
         if (!ov || !pt1) return;
+
+        // Multi-graphiques : cet instant valide que l'utilisateur trace sur CE graphique -> désarmer les autres panneaux
+        try {
+          window.dispatchEvent(new CustomEvent('lfx-drawing-claimed', {
+            detail: { managerId: managerIdRef.current },
+          }));
+        } catch (_) {}
 
         if (SINGLE_POINT_OVERLAY_TOOLS.has(ov.name)) {
           if (ov.name === 'priceAlertLine') {
@@ -5146,6 +5210,7 @@ export function useChartOverlayManager(chartRef, containerRef, options = {}) {
     deleteSelected,
     deleteAllDrawings,
     createDrawing,
+    cancelPendingDrawing,
     saveDrawings,
     restoreDrawings,
     undoDrawing,
@@ -7081,7 +7146,7 @@ export function MarketPicker({ symbols, timeframes, symbol, timeframe, onSelectS
 
 // Logo de marque fixé dans le coin inférieur gauche (au-dessus de l'axe des temps),
 // sans fond blanc (transparent directement sur le graphique comme TradingView).
-export function ChartWatermark({ bgColor: bgColorProp } = {}) {
+export function ChartWatermark({ bgColor: bgColorProp, compact = false } = {}) {
   const [liveBg, setLiveBg] = React.useState(() => bgColorProp || getStoredChartStyles()?.bgColor || '#ffffff');
 
   React.useEffect(() => {
@@ -7109,12 +7174,18 @@ export function ChartWatermark({ bgColor: bgColorProp } = {}) {
   return (
     <div
       data-chart-watermark
-      className="absolute bottom-7 sm:bottom-8 left-2.5 sm:left-4 pointer-events-none z-20 select-none opacity-90"
+      className={`absolute pointer-events-none z-20 select-none opacity-90 ${
+        compact ? 'bottom-6 left-2' : 'bottom-7 sm:bottom-8 left-2.5 sm:left-4'
+      }`}
     >
       <img
         src={logoSrc}
         alt="LiveFX"
-        className="h-[24px] w-[104px] sm:h-[28px] sm:w-[122px] md:h-[32px] md:w-[140px] lg:h-[36px] lg:w-[158px] object-fill"
+        className={
+          compact
+            ? 'h-[18px] w-[78px] object-fill'
+            : 'h-[24px] w-[104px] sm:h-[28px] sm:w-[122px] md:h-[32px] md:w-[140px] lg:h-[36px] lg:w-[158px] object-fill'
+        }
         onError={handleImgError}
       />
     </div>

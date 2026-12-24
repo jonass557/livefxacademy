@@ -639,6 +639,7 @@ export default function TradingViewSidebar({
         setOpenMenu(null);
         setActiveSlot('cursor');
         overlayManager?.setEraserMode?.(false);
+        overlayManager?.cancelPendingDrawing?.();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -668,6 +669,7 @@ export default function TradingViewSidebar({
     }
     if (item.type === 'cursor') {
       overlayManager?.setEraserMode?.(false);
+      overlayManager?.cancelPendingDrawing?.();
       setCursorStyle(item.id === 'arrow_cursor' ? 'default' : item.id);
       return;
     }

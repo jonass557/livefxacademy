@@ -191,6 +191,10 @@ export default function ReplayChart({
     syncedViewport,
     setSyncedViewport,
     layoutManager,
+    registerPaneController,
+    activeChartRef,
+    activeContainerRef,
+    unifiedOverlayManager,
     activeNavbarSymbol,
     activeNavbarSymbolName,
     activeNavbarTimeframe,
@@ -208,6 +212,7 @@ export default function ReplayChart({
     onSelectTimeframe,
     chartRef,
     containerRef,
+    primaryOverlayManager: overlayManager,
   });
 
   const showGrid = isMulti && maximizedPaneIdx === null;
@@ -1542,8 +1547,8 @@ export default function ReplayChart({
       <div className={wrapClass}>
         {/* ==================== BARRE TRADINGVIEW EXACTE (avec Replay et flèches Undo/Redo sur Backtesting) ==================== */}
         <TradingViewNavbar
-          chartRef={chartRef}
-          containerRef={containerRef}
+          chartRef={activeChartRef}
+          containerRef={activeContainerRef}
           symbol={activeNavbarSymbol}
           symbolName={activeNavbarSymbolName}
           symbols={symbols}
@@ -1568,17 +1573,17 @@ export default function ReplayChart({
           isBacktest={true}
           onReplay={() => enterReplay()}
           onUndo={() => {
-            if (!overlayManager?.undoDrawing?.()) {
+            if (!unifiedOverlayManager?.undoDrawing?.()) {
               stepBackward();
             }
           }}
           onRedo={() => {
-            if (!overlayManager?.redoDrawing?.()) {
+            if (!unifiedOverlayManager?.redoDrawing?.()) {
               stepForward();
             }
           }}
-          canUndo={Boolean(overlayManager?.canUndo || index > Math.min(5, klineData.length - 1))}
-          canRedo={Boolean(overlayManager?.canRedo || index < endIdx)}
+          canUndo={Boolean(unifiedOverlayManager?.canUndo || index > Math.min(5, klineData.length - 1))}
+          canRedo={Boolean(unifiedOverlayManager?.canRedo || index < endIdx)}
           onOpenTrade={() => setOrderDropdownOpen((o) => !o)}
           candles={klineData.slice(0, index + 1)}
           currentPrice={cur?.close}
@@ -2049,8 +2054,8 @@ export default function ReplayChart({
         {/* ==================== CONTENEUR DU GRAPHIQUE + SIDEBAR TRADINGVIEW ==================== */}
         <div className="flex flex-1 min-h-0 w-full overflow-hidden">
           <TradingViewSidebar
-            chartRef={chartRef}
-            overlayManager={overlayManager}
+            chartRef={activeChartRef}
+            overlayManager={unifiedOverlayManager}
             activeIndicators={activeIndicators}
             setActiveIndicators={setActiveIndicators}
             panesRef={indicatorPanesRef}
@@ -2265,6 +2270,12 @@ export default function ReplayChart({
               onToggleMaximize={toggleMaximizePane}
               onRequestChangeSymbol={handlePaneRequestSymbol}
               onChangeTimeframe={handlePaneChangeTimeframe}
+              onRegisterController={registerPaneController}
+              onAddAlert={(price) => {
+                setAlertTargetPrice(price != null ? String(price) : (cur?.close ? String(cur.close) : ''));
+                setAlertModalOpen(true);
+              }}
+              onOpenTrade={() => setOrderDropdownOpen((o) => !o)}
               syncDateRange={Boolean(activeLayout.sync?.dateRange)}
               syncedViewport={syncedViewport}
               onViewportBroadcast={setSyncedViewport}
@@ -2283,10 +2294,10 @@ export default function ReplayChart({
               setAlertModalOpen(true);
             }}
             activeIndicators={activeIndicators}
-            overlayManager={overlayManager}
+            overlayManager={unifiedOverlayManager}
           />
         </div>
-        <TradingViewBottomBar chartRef={chartRef} containerRef={containerRef} />
+        <TradingViewBottomBar chartRef={activeChartRef} containerRef={activeContainerRef} />
       </div>
     </ChartErrorBoundary>
   );
