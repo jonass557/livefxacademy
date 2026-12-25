@@ -23,6 +23,13 @@ import TradingViewNavbar, { getStoredTvSettings } from '../backtest/TradingViewN
 import TradingViewSidebar from '../backtest/TradingViewSidebar';
 import MultiChartPane, { useMultiChartLayout } from '../backtest/MultiChartPane';
 import {
+  useOrderflowTools,
+  OrderbookPanel,
+  OrderflowGuideModal,
+  PaidPlanUpgradeModal,
+  ActiveOrderflowBadges,
+} from '../backtest/OrderflowTools';
+import {
   TradingViewStatusLine,
   TradingViewBottomBar,
   TradingViewRightBar,
@@ -835,6 +842,15 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     primaryOverlayManager: overlayManager,
   });
 
+  const orderflow = useOrderflowTools({ chartRef: activeChartRef });
+  const orderbookPrice =
+    allQuotes?.[activeNavbarSymbol]?.mid ??
+    allQuotes?.[activeNavbarSymbol]?.bid ??
+    liveQuote?.mid ??
+    liveQuote?.bid ??
+    lastRef.current?.close ??
+    null;
+
   const wrapClass = fullscreen
     ? 'fixed inset-0 z-[60] flex flex-col gap-1 bg-background p-1 overflow-hidden overscroll-none'
     : 'h-full w-full flex flex-col gap-1 overflow-hidden overscroll-none p-0 m-0';
@@ -876,6 +892,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           tvSettings={tvSettings}
           onUpdateTvSettings={setTvSettings}
           layoutManager={layoutManager}
+          orderflowManager={orderflow}
           className="pl-24 sm:pl-28"
         />
 
@@ -1133,6 +1150,21 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             />
           );
         })}
+
+          {/* Badges compacts + Carnet d'ordres flottant (Orderbook PRO) */}
+          <ActiveOrderflowBadges
+            activeTools={orderflow.activeTools}
+            onToggleTool={orderflow.toggleTool}
+            onOpenGuide={orderflow.openGuide}
+          />
+          <OrderbookPanel
+            open={Boolean(orderflow.activeTools.orderbook)}
+            symbolName={activeNavbarSymbolName || activeNavbarSymbol || symbolName || symbol}
+            currentPrice={orderbookPrice}
+            digits={digits}
+            onClose={() => orderflow.toggleTool('orderbook')}
+            onOpenGuide={orderflow.openGuide}
+          />
         </div>
           <TradingViewRightBar
             symbols={symbols}
@@ -1145,6 +1177,21 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
           />
         </div>
         <TradingViewBottomBar chartRef={activeChartRef} containerRef={activeContainerRef} />
+
+        {/* Modales pédagogiques & abonnement PRO Orderflow */}
+        <OrderflowGuideModal
+          open={Boolean(orderflow.guideToolId)}
+          initialToolId={orderflow.guideToolId || 'orderbook'}
+          onClose={orderflow.closeGuide}
+          activeTools={orderflow.activeTools}
+          onToggleTool={orderflow.toggleTool}
+          isPaidUser={orderflow.isPaidUser}
+        />
+        <PaidPlanUpgradeModal
+          toolId={orderflow.upgradeToolId}
+          onClose={orderflow.closeUpgradeModal}
+          onOpenGuide={orderflow.openGuide}
+        />
       </div>
     </ChartErrorBoundary>
   );

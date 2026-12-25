@@ -6,7 +6,7 @@ import {
   BarChart2, TrendingUp, Calendar, Newspaper, Users, Layers,
   Copy, Edit3, Download, FolderOpen, FilePlus, Zap, Star,
   Sliders, Eye, Volume2, ArrowUpCircle, ArrowDownCircle, MoreHorizontal,
-  Save, Trash2,
+  Save, Trash2, Flame, Lock, HelpCircle, Crown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../ui/button';
@@ -15,6 +15,7 @@ import {
   DRAW_TOOLS, DEFAULT_CHART_PRESETS, buildKLineStyles,
   saveStoredChartStyles, getStoredChartStyles,
 } from './chartShared';
+import { PRO_ORDERFLOW_TOOLS } from './OrderflowTools';
 import { useLanguageStore } from '../../store/languageStore';
 import {
   loadFavoriteMarkets,
@@ -252,6 +253,7 @@ export default function TradingViewNavbar({
   tvSettings: externalTvSettings,
   onUpdateTvSettings,
   layoutManager = null,
+  orderflowManager = null,
   className = '',
 }) {
   const { language } = useLanguageStore();
@@ -288,6 +290,7 @@ export default function TradingViewNavbar({
 
   const [tfMenuOpen, setTfMenuOpen] = useState(false);
   const [candleMenuOpen, setCandleMenuOpen] = useState(false);
+  const [orderflowMenuOpen, setOrderflowMenuOpen] = useState(false);
 
   const [indModalOpen, setIndModalOpen] = useState(false);
   const [indTab, setIndTab] = useState('indicators'); // 'indicators' | 'templates'
@@ -364,6 +367,7 @@ export default function TradingViewNavbar({
         setLayoutGridOpen(false);
         setLayoutMenuOpen(false);
         setMoreMenuOpen(false);
+        setOrderflowMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -912,7 +916,7 @@ export default function TradingViewNavbar({
         {/* 5. Indicators + Templates */}
         <button
           type="button"
-          onClick={() => setIndModalOpen(true)}
+          onClick={() => { setIndModalOpen(true); setOrderflowMenuOpen(false); }}
           className="hidden md:flex items-center gap-1 h-7 px-1.5 rounded-md hover:bg-muted text-xs font-medium text-foreground transition-colors shrink-0 cursor-pointer"
           title={isEn ? 'Indicators & Templates' : 'Indicateurs & Modèles'}
         >
@@ -923,6 +927,40 @@ export default function TradingViewNavbar({
           )}
           <ChevronDown className="h-3 w-3 text-muted-foreground" />
         </button>
+
+        {/* 5b. Outils PRO Orderflow & Liquidité (Orderbook, Volume, Liquidity Heatmap, Liquidity Footprint) */}
+        {orderflowManager && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOrderflowMenuOpen((v) => !v);
+              setTfMenuOpen(false);
+              setSwitchMenuOpen(false);
+              setCandleMenuOpen(false);
+              setLayoutGridOpen(false);
+              setLayoutMenuOpen(false);
+              setMoreMenuOpen(false);
+            }}
+            className={`hidden sm:flex items-center gap-1 h-7 px-1.5 rounded-md text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
+              orderflowManager.activeCount > 0
+                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/40'
+                : 'hover:bg-muted text-foreground'
+            }`}
+            title={isEn ? 'PRO Orderflow & Liquidity Tools (Orderbook, Volume, Heatmap, Footprint)' : 'Outils PRO Orderflow & Liquidité (Orderbook, Volume, Heatmap, Footprint)'}
+          >
+            <Flame className={`h-3.5 w-3.5 ${orderflowManager.activeCount > 0 ? 'text-amber-500' : 'text-amber-500/90'}`} />
+            <span className={isBacktest ? 'hidden 2xl:inline' : 'hidden lg:inline'}>Orderflow</span>
+            {orderflowManager.activeCount > 0 ? (
+              <span className="px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold">
+                {orderflowManager.activeCount}
+              </span>
+            ) : !orderflowManager.isPaidUser ? (
+              <span className="px-1 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-bold">PRO</span>
+            ) : null}
+            <ChevronDown className="h-3 w-3 text-muted-foreground" />
+          </button>
+        )}
 
         {/* 6. Alert */}
         <button
@@ -1204,6 +1242,115 @@ export default function TradingViewNavbar({
         </div>
       )}
 
+      {/* ==================== DROPDOWN 6b: ORDERFLOW & LIQUIDITÉ (PRO) ==================== */}
+      {orderflowMenuOpen && orderflowManager && typeof document !== 'undefined' && createPortal(
+        <div
+          data-chart-dropdown
+          className="fixed z-[9999] left-2 sm:left-[210px] w-[320px] max-w-[calc(100vw-16px)] rounded-xl border bg-popover text-popover-foreground shadow-2xl p-2.5 animate-in fade-in zoom-in-95 duration-100"
+          style={{ top: '46px' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between px-1 pb-2 mb-2 border-b border-border/60">
+            <div className="flex items-center gap-1.5">
+              <Flame className="h-4 w-4 text-amber-500" />
+              <span className="text-xs font-bold">
+                {isEn ? 'Orderflow & Liquidity' : 'Orderflow & Liquidité'}
+              </span>
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-bold">
+                <Crown className="h-2.5 w-2.5" /> PRO
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => { orderflowManager.openGuide('orderbook'); setOrderflowMenuOpen(false); }}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              {isEn ? 'Guide' : 'Comment utiliser ?'}
+            </button>
+          </div>
+
+          {!orderflowManager.isPaidUser && (
+            <div className="mb-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+              <Lock className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {isEn
+                  ? 'Paid plan required to activate. Click "?" to read the free guide.'
+                  : 'Activation réservée au plan payant. Cliquez sur « ? » pour lire le guide.'}
+              </span>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            {PRO_ORDERFLOW_TOOLS.map((tool) => {
+              const Icon = tool.icon;
+              const isActive = Boolean(orderflowManager.activeTools?.[tool.id]);
+              return (
+                <div
+                  key={tool.id}
+                  className={`flex items-center gap-2 rounded-lg border p-2 transition-colors ${
+                    isActive
+                      ? 'border-amber-500/50 bg-amber-500/10'
+                      : 'border-border/60 hover:bg-muted/60'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => orderflowManager.toggleTool(tool.id)}
+                    className="flex-1 flex items-start gap-2 text-left min-w-0 cursor-pointer"
+                  >
+                    <div
+                      className="h-7 w-7 rounded-md flex items-center justify-center shrink-0 mt-0.5"
+                      style={{ backgroundColor: `${tool.accent}1a`, color: tool.accent }}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold truncate">
+                          {isEn ? tool.name : tool.nameFr}
+                        </span>
+                        {!orderflowManager.isPaidUser && (
+                          <Lock className="h-3 w-3 text-amber-500 shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[10px] text-muted-foreground line-clamp-2 leading-snug mt-0.5">
+                        {isEn ? tool.subtitleEn : tool.subtitleFr}
+                      </p>
+                    </div>
+                  </button>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => orderflowManager.toggleTool(tool.id)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          : orderflowManager.isPaidUser
+                            ? 'bg-muted hover:bg-primary hover:text-primary-foreground text-foreground'
+                            : 'bg-amber-500/20 text-amber-600 dark:text-amber-400 hover:bg-amber-500/30'
+                      }`}
+                    >
+                      {isActive ? 'ON' : orderflowManager.isPaidUser ? 'OFF' : 'PRO'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { orderflowManager.openGuide(tool.id); setOrderflowMenuOpen(false); }}
+                      title={isEn ? `How to use ${tool.name}` : `Guide : ${tool.nameFr}`}
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-muted text-[10px] text-muted-foreground hover:text-primary cursor-pointer"
+                    >
+                      <HelpCircle className="h-3 w-3" />
+                      <span>{isEn ? 'Help' : 'Aide'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* ==================== DROPDOWN 10: PLUS D'OUTILS TRADINGVIEW (COMPACT PC & MOBILE) ==================== */}
       {moreMenuOpen && (
         <div
@@ -1234,6 +1381,25 @@ export default function TradingViewNavbar({
             <span className="flex items-center gap-2"><TrendingUp className="h-4 w-4 text-primary" /> {isEn ? 'Indicators & Templates' : 'Indicateurs & Modèles'}</span>
             {activeIndCount > 0 && <span className="px-1.5 rounded-full bg-primary/20 text-primary text-[10px] font-bold">{activeIndCount}</span>}
           </button>
+
+          {orderflowManager && (
+            <button
+              type="button"
+              onClick={() => { setOrderflowMenuOpen(true); setMoreMenuOpen(false); }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-muted font-medium"
+            >
+              <span className="flex items-center gap-2">
+                <Flame className="h-4 w-4 text-amber-500" />
+                <span>{isEn ? 'Orderflow & Liquidity' : 'Orderflow & Liquidité'}</span>
+                <span className="px-1 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-bold">PRO</span>
+              </span>
+              {orderflowManager.activeCount > 0 ? (
+                <span className="px-1.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold">{orderflowManager.activeCount}</span>
+              ) : !orderflowManager.isPaidUser ? (
+                <Lock className="h-3.5 w-3.5 text-amber-500" />
+              ) : null}
+            </button>
+          )}
 
           <button
             type="button"
@@ -1905,6 +2071,69 @@ export default function TradingViewNavbar({
                     className="flex-1 bg-transparent text-xs focus:outline-none"
                   />
                 </div>
+                {orderflowManager && (
+                  <div className="space-y-1.5 pb-2 border-b">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                        <Crown className="h-3 w-3" /> {isEn ? 'ORDERFLOW & LIQUIDITY (PRO)' : 'ORDERFLOW & LIQUIDITÉ (PRO)'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => { setIndModalOpen(false); orderflowManager.openGuide('orderbook'); }}
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline cursor-pointer"
+                      >
+                        <HelpCircle className="h-3 w-3" /> {isEn ? 'How to use?' : 'Guide complet'}
+                      </button>
+                    </div>
+                    {PRO_ORDERFLOW_TOOLS
+                      .filter((t) => !indSearch.trim() || `${t.name} ${t.nameFr} ${t.subtitleFr}`.toLowerCase().includes(indSearch.toLowerCase()))
+                      .map((tool) => {
+                        const Icon = tool.icon;
+                        const isActive = Boolean(orderflowManager.activeTools?.[tool.id]);
+                        return (
+                          <div
+                            key={tool.id}
+                            className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors ${
+                              isActive ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold' : 'hover:bg-muted'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => orderflowManager.toggleTool(tool.id)}
+                              className="flex-1 flex items-center gap-2 text-left min-w-0 cursor-pointer"
+                            >
+                              <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: tool.accent }} />
+                              <span className="truncate">{isEn ? tool.name : tool.nameFr}</span>
+                              {!orderflowManager.isPaidUser && <Lock className="h-3 w-3 text-amber-500 shrink-0" />}
+                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => { setIndModalOpen(false); orderflowManager.openGuide(tool.id); }}
+                                title={isEn ? `Guide: ${tool.name}` : `Guide : ${tool.nameFr}`}
+                                className="p-1 rounded hover:bg-background text-muted-foreground hover:text-primary cursor-pointer"
+                              >
+                                <HelpCircle className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => orderflowManager.toggleTool(tool.id)}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                                  isActive
+                                    ? 'bg-emerald-600 text-white'
+                                    : orderflowManager.isPaidUser
+                                      ? 'bg-muted text-foreground'
+                                      : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                                }`}
+                              >
+                                {isActive ? <Check className="h-3 w-3" /> : 'PRO'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
                 <div className="text-[10px] font-bold uppercase text-muted-foreground">FAVORITE INDICATORS</div>
                 <div className="space-y-1">
                   {[

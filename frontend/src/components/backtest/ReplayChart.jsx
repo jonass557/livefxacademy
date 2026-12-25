@@ -20,6 +20,13 @@ import TradingViewNavbar, { getStoredTvSettings } from './TradingViewNavbar';
 import TradingViewSidebar from './TradingViewSidebar';
 import MultiChartPane, { useMultiChartLayout } from './MultiChartPane';
 import {
+  useOrderflowTools,
+  OrderbookPanel,
+  OrderflowGuideModal,
+  PaidPlanUpgradeModal,
+  ActiveOrderflowBadges,
+} from './OrderflowTools';
+import {
   TradingViewStatusLine,
   TradingViewBottomBar,
   TradingViewRightBar,
@@ -33,12 +40,16 @@ import {
 } from 'lucide-react';
 
 const REPLAY_SPEEDS = [
-  { key: -3, label: '×-3', dir: -1, delay: 180 },
-  { key: -2, label: '×-2', dir: -1, delay: 450 },
-  { key: -1, label: '×-1', dir: -1, delay: 1000 },
-  { key: 1,  label: '×+1', dir: 1,  delay: 1000 },
-  { key: 2,  label: '×+2', dir: 1,  delay: 450 },
-  { key: 3,  label: '×+3', dir: 1,  delay: 180 },
+  { key: -8, label: '×-8', dir: -1, delay: 45, step: 2 },
+  { key: -5, label: '×-5', dir: -1, delay: 75, step: 1 },
+  { key: -3, label: '×-3', dir: -1, delay: 140, step: 1 },
+  { key: -2, label: '×-2', dir: -1, delay: 250, step: 1 },
+  { key: -1, label: '×-1', dir: -1, delay: 500, step: 1 },
+  { key: 1,  label: '×+1', dir: 1,  delay: 500, step: 1 },
+  { key: 2,  label: '×+2', dir: 1,  delay: 250, step: 1 },
+  { key: 3,  label: '×+3', dir: 1,  delay: 140, step: 1 },
+  { key: 5,  label: '×+5', dir: 1,  delay: 75, step: 1 },
+  { key: 8,  label: '×+8', dir: 1,  delay: 45, step: 2 },
 ];
 
 const ORDER_TYPES = [
@@ -217,6 +228,7 @@ export default function ReplayChart({
 
   const showGrid = isMulti && maximizedPaneIdx === null;
   const showPane0 = !isMulti || maximizedPaneIdx === null || maximizedPaneIdx === 0;
+  const orderflow = useOrderflowTools({ chartRef: activeChartRef });
 
   const mergedCandles = useMemo(() => {
     const base = Array.isArray(candles) ? candles : [];
@@ -1103,42 +1115,56 @@ export default function ReplayChart({
     }
   }, [jumpToStartSignal, loading, klineData, jumpToStartDate]);
 
-  // Boucle de lecture Replay (avancer / reculer selon vitesse choisie)
+  // Boucle de lecture Replay (avancer / reculer selon vitesse choisie, jusqu'à 8x plus rapide)
   useEffect(() => {
     if (!playing) return;
-    const currentSpeedObj = REPLAY_SPEEDS.find((s) => s.key === speed) || REPLAY_SPEEDS[3];
+    const currentSpeedObj = REPLAY_SPEEDS.find((s) => s.key === speed) || REPLAY_SPEEDS.find((s) => s.key === 1) || REPLAY_SPEEDS[5];
     const delay = currentSpeedObj.delay;
     const dir = currentSpeedObj.dir;
+    const step = currentSpeedObj.step || 1;
 
     timerRef.current = setInterval(() => {
-      const next = indexRef.current + dir;
-
       if (dir > 0) {
-        // Avance dans le futur
-        if (next > endIdx) {
-          setPlaying(false);
-          toast.info('Fin de la période de replay atteinte');
-          return;
+        // Avance dans le futur : traite chaque bougie pour ne jamais manquer un SL/TP ou ordre en attente
+        let lastProcessed = null;
+        for (let s = 0; s < step; s++) {
+          const next = indexRef.current + 1;
+          if (next > endIdx) {
+            setPlaying(false);
+            toast.info('Fin de la période de replay atteinte');
+            break;
+          }
+          indexRef.current = next;
+          const bar = klineData[next];
+          if (bar) {
+            activeReplayTimeRef.current = bar.time ?? activeReplayTimeRef.current;
+            chartRef.current?.updateData(bar);
+            processCandleTick(bar);
+            lastProcessed = next;
+          }
         }
-        indexRef.current = next;
-        activeReplayTimeRef.current = klineData[next]?.time ?? activeReplayTimeRef.current;
-        chartRef.current?.updateData(klineData[next]);
-        setIndex(next);
-        processCandleTick(klineData[next]);
+        if (lastProcessed !== null) {
+          setIndex(lastProcessed);
+        }
       } else {
         // Rembobinage dans le passé
         const minLimit = Math.min(5, klineData.length - 1);
-        if (next < minLimit) {
+        if (indexRef.current <= minLimit) {
           setPlaying(false);
-          toast.info('Début de l\'historique atteint');
+          toast.info("Début de l'historique atteint");
           return;
         }
+        const next = Math.max(minLimit, indexRef.current - step);
         indexRef.current = next;
         activeReplayTimeRef.current = klineData[next]?.time ?? activeReplayTimeRef.current;
         chartRef.current?.applyNewData(klineData.slice(0, next + 1), true);
         setIndex(next);
         drawPeriodBounds();
         syncTradingOverlays();
+        if (next <= minLimit) {
+          setPlaying(false);
+          toast.info("Début de l'historique atteint");
+        }
       }
     }, delay);
 
@@ -1590,6 +1616,7 @@ export default function ReplayChart({
           tvSettings={tvSettings}
           onUpdateTvSettings={setTvSettings}
           layoutManager={layoutManager}
+          orderflowManager={orderflow}
           accountInfo={{
             balance,
             equity,
@@ -1752,7 +1779,7 @@ export default function ReplayChart({
                         <Zap className="h-3 w-3 text-amber-500" />
                         <span>{isEnglish ? 'Speed' : 'Vitesse'}</span>
                       </div>
-                      <div className="grid grid-cols-6 gap-1">
+                      <div className="grid grid-cols-5 gap-1">
                         {REPLAY_SPEEDS.map((s) => {
                           const isSelected = speed === s.key;
                           const isNegative = s.dir < 0;
@@ -2283,6 +2310,22 @@ export default function ReplayChart({
             />
           );
         })}
+
+          {/* Badges compacts + Carnet d'ordres flottant (Orderbook PRO) */}
+          <ActiveOrderflowBadges
+            activeTools={orderflow.activeTools}
+            onToggleTool={orderflow.toggleTool}
+            onOpenGuide={orderflow.openGuide}
+          />
+          <OrderbookPanel
+            open={Boolean(orderflow.activeTools.orderbook)}
+            symbolName={activeNavbarSymbolName || activeNavbarSymbol || symbolName || symbol}
+            currentPrice={cur?.close}
+            digits={digits}
+            pip={pip}
+            onClose={() => orderflow.toggleTool('orderbook')}
+            onOpenGuide={orderflow.openGuide}
+          />
         </div>
           <TradingViewRightBar
             symbols={symbols}
@@ -2298,6 +2341,21 @@ export default function ReplayChart({
           />
         </div>
         <TradingViewBottomBar chartRef={activeChartRef} containerRef={activeContainerRef} />
+
+        {/* Modales pédagogiques & abonnement PRO Orderflow */}
+        <OrderflowGuideModal
+          open={Boolean(orderflow.guideToolId)}
+          initialToolId={orderflow.guideToolId || 'orderbook'}
+          onClose={orderflow.closeGuide}
+          activeTools={orderflow.activeTools}
+          onToggleTool={orderflow.toggleTool}
+          isPaidUser={orderflow.isPaidUser}
+        />
+        <PaidPlanUpgradeModal
+          toolId={orderflow.upgradeToolId}
+          onClose={orderflow.closeUpgradeModal}
+          onOpenGuide={orderflow.openGuide}
+        />
       </div>
     </ChartErrorBoundary>
   );
