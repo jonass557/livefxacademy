@@ -2323,6 +2323,7 @@ export default function ReplayChart({
             currentPrice={cur?.close}
             digits={digits}
             pip={pip}
+            pendingOrders={pendingOrders}
             onClose={() => orderflow.toggleTool('orderbook')}
             onOpenGuide={orderflow.openGuide}
           />

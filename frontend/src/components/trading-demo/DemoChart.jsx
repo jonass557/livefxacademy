@@ -1162,6 +1162,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             symbolName={activeNavbarSymbolName || activeNavbarSymbol || symbolName || symbol}
             currentPrice={orderbookPrice}
             digits={digits}
+            pendingOrders={orders}
             onClose={() => orderflow.toggleTool('orderbook')}
             onOpenGuide={orderflow.openGuide}
           />
