@@ -26,6 +26,11 @@ const brandingSettingsSchema = new mongoose.Schema({
   ikeepay_secret_key: { type: String, default: '' },
   brokers: { type: [brokerItemSchema], default: [] },
   referral_percentage: { type: Number, default: 10 }, // 10% par défaut
+  pro_tools_access_mode: {
+    type: String,
+    enum: ['all', 'free', 'paid', 'none'],
+    default: 'all', // Activé pour tous par défaut tant que l'admin ne restreint pas après création de plans
+  },
   updated_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, {
   timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }

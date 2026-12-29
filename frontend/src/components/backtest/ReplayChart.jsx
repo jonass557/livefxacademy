@@ -32,6 +32,7 @@ import {
   TradingViewRightBar,
 } from './TradingViewChartOverlays';
 import { useLanguageStore } from '../../store/languageStore';
+import { useMarketSocket } from '../../hooks/useMarketSocket';
 import {
   Play, Pause, RotateCcw, SkipForward, SkipBack, Film, Eye, Loader2,
   Maximize2, Minimize2, ArrowUpCircle, ArrowDownCircle, XCircle, Scissors,
@@ -257,6 +258,54 @@ export default function ReplayChart({
   klineDataRef.current = klineData;
   if (klineData.length > 0) hasLoadedOnceRef.current = true;
   const priceDigits = useMemo(() => detectPriceDigits(mergedCandles), [mergedCandles]);
+
+  // Flux temps réel broker sur le bord droit (100% en vue complète avant coupe/replay)
+  // pour que la barre des prix horizontale oscille en direct comme chez les brokers
+  const isLiveEdge = mode === 'full' && cutIndex === null && !playing && klineData.length > 0 && index >= klineData.length - 1;
+  const cleanLiveSymbol = useMemo(
+    () => String(symbol || '').trim().replace(/^(frx|cry)/i, '').replace(/[\/\s_-]/g, '').toUpperCase(),
+    [symbol]
+  );
+  const liveSubList = useMemo(
+    () => (isLiveEdge && cleanLiveSymbol ? [cleanLiveSymbol] : []),
+    [isLiveEdge, cleanLiveSymbol]
+  );
+  const { quotes: liveEdgeQuotes } = useMarketSocket(liveSubList);
+  const [liveEdgeCandle, setLiveEdgeCandle] = useState(null);
+  const liveEdgeCandleRef = useRef(null);
+
+  useEffect(() => {
+    if (!isLiveEdge) {
+      liveEdgeCandleRef.current = null;
+      setLiveEdgeCandle(null);
+    }
+  }, [isLiveEdge, symbol, timeframe]);
+
+  useEffect(() => {
+    if (!isLiveEdge || !cleanLiveSymbol || !chartRef.current || !klineData.length) return;
+    const q = liveEdgeQuotes?.[cleanLiveSymbol] || liveEdgeQuotes?.[symbol];
+    if (!q || !(Number(q.mid) > 0)) return;
+    const mid = Number(q.mid);
+    const baseLast = liveEdgeCandleRef.current || klineData[klineData.length - 1];
+    if (!baseLast || !(baseLast.close > 0)) return;
+    // Protection anti-saut anormal entre données historiques et tick live
+    const isCrypto = /^(BTC|ETH|SOL|BNB|XRP|LTC)/.test(cleanLiveSymbol);
+    const maxDiff = isCrypto ? 0.025 : 0.006;
+    if (Math.abs(mid - baseLast.close) / baseLast.close > maxDiff) return;
+
+    const updated = {
+      ...baseLast,
+      close: mid,
+      high: Math.max(baseLast.high, mid),
+      low: Math.min(baseLast.low, mid),
+    };
+    liveEdgeCandleRef.current = updated;
+    setLiveEdgeCandle(updated);
+    try {
+      chartRef.current.updateData(updated);
+    } catch (_) {}
+    setChartLatestPrice(symbolName || 'REPLAY', mid);
+  }, [isLiveEdge, cleanLiveSymbol, symbol, symbolName, liveEdgeQuotes, klineData]);
 
   // Synchronisation du dernier prix et des bougies visibles pour les tracés et positions Long/Short
   useEffect(() => {
@@ -1386,7 +1435,8 @@ export default function ReplayChart({
     );
   }
 
-  const cur = klineData[index] || klineData[klineData.length - 1];
+  const baseCur = klineData[index] || klineData[klineData.length - 1];
+  const cur = (isLiveEdge && liveEdgeCandle) ? liveEdgeCandle : baseCur;
   const floating = position && cur ? profitOf(position, cur.close) : 0;
   const equity = balance + floating;
   const spanTotal = Math.max(endIdx - startIdx, 1);

@@ -689,19 +689,60 @@ function publicAlert(a) {
 }
 
 
-// GET /api/demo/quotes?symbols=EURUSD,GBPUSD,XAUUSD — polling rapide de secours en RAM
+// Maintient un abonnement liveFeed actif tant que le polling HTTP de secours interroge un symbole
+const httpQuoteHolders = new Map(); // symbol -> timeoutId
+const HTTP_QUOTE_IDLE_MS = 2 * 60 * 1000;
+
+function touchHttpQuoteSubscription(sym) {
+  if (!sym) return;
+  if (!httpQuoteHolders.has(sym)) {
+    liveFeed.subscribe(sym);
+  } else {
+    clearTimeout(httpQuoteHolders.get(sym));
+  }
+  const timer = setTimeout(() => {
+    httpQuoteHolders.delete(sym);
+    try { liveFeed.unsubscribe(sym); } catch (_) {}
+  }, HTTP_QUOTE_IDLE_MS);
+  httpQuoteHolders.set(sym, timer);
+}
+
+// GET /api/demo/quotes?symbols=EURUSD,GBPUSD,XAUUSD — polling rapide de secours temps réel (auto-abonne liveFeed)
 exports.getQuotes = async (req, res) => {
   try {
     const rawSymbols = req.query.symbols ? String(req.query.symbols).split(',') : [];
+    const uniqueSyms = Array.from(
+      new Set(
+        rawSymbols
+          .map((raw) => String(raw || '').trim().replace(/^(frx|cry)/i, '').replace(/[\/\s_-]/g, '').toUpperCase())
+          .filter(Boolean)
+      )
+    ).slice(0, 40);
+
     const out = {};
-    for (const raw of rawSymbols) {
-      const sym = raw.trim().toUpperCase();
-      if (!sym) continue;
+    const coldSyms = [];
+    for (const sym of uniqueSyms) {
+      touchHttpQuoteSubscription(sym);
       const q = liveFeed.getQuote(sym);
       if (q && q.mid > 0) {
         out[sym] = q;
+      } else if (coldSyms.length < 6) {
+        coldSyms.push(sym);
       }
     }
+
+    // Sur démarrage à froid (1er poll HTTP), attendre brièvement les premiers ticks Deriv/Binance
+    if (coldSyms.length > 0) {
+      const settled = await Promise.all(
+        coldSyms.map((sym) => liveFeed.waitForQuote(sym, 1200).catch(() => null))
+      );
+      settled.forEach((q, idx) => {
+        if (q && q.mid > 0) {
+          out[coldSyms[idx]] = q;
+        }
+      });
+    }
+
     res.json({ quotes: out });
   } catch (err) {
     res.json({ quotes: {} });

@@ -8,9 +8,44 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../ui/button';
+import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
 import { useLanguageStore } from '../../store/languageStore';
 import { useDraggableToolbar } from './useDraggableToolbar';
+
+const DEFAULT_PRO_ACCESS_POLICY = {
+  pro_tools_access_mode: 'all',
+  effective_pro_tools_access_mode: 'all',
+  has_active_plans: false,
+  active_plans_count: 0,
+};
+
+let cachedProAccessPolicy = DEFAULT_PRO_ACCESS_POLICY;
+let cachedProAccessAt = 0;
+
+async function fetchProToolsAccessPolicy(force = false) {
+  const now = Date.now();
+  if (!force && cachedProAccessAt > 0 && now - cachedProAccessAt < 30000) {
+    return cachedProAccessPolicy;
+  }
+  try {
+    const res = await api.get('/branding');
+    const plansCount = Number(res.data?.active_plans_count ?? 0);
+    const hasPlans = Boolean(res.data?.has_active_plans ?? plansCount > 0);
+    const configured = res.data?.pro_tools_access_mode || 'all';
+    const effective = !hasPlans ? 'all' : (res.data?.effective_pro_tools_access_mode || configured);
+    cachedProAccessPolicy = {
+      pro_tools_access_mode: configured,
+      effective_pro_tools_access_mode: effective,
+      has_active_plans: hasPlans,
+      active_plans_count: plansCount,
+    };
+    cachedProAccessAt = Date.now();
+  } catch (_) {
+    // En cas d'erreur réseau temporaire, ne jamais bloquer l'accès si aucun plan n'existe
+  }
+  return cachedProAccessPolicy;
+}
 
 // Vérifie si l'utilisateur dispose d'un plan payant actif (ou rôle admin/formateur)
 export function hasPaidPlanAccess(user) {
@@ -29,6 +64,18 @@ export function hasPaidPlanAccess(user) {
     return false;
   }
   return true;
+}
+
+// Vérifie si l'utilisateur peut activer les outils PRO sur le graphique selon le paramètre Administrateur
+export function hasProToolsAccess(user, policy = cachedProAccessPolicy) {
+  if (user?.role === 'admin' || user?.role === 'trainer') return true;
+  const effectiveMode = !policy?.has_active_plans
+    ? 'all'
+    : (policy?.effective_pro_tools_access_mode || policy?.pro_tools_access_mode || 'all');
+  if (effectiveMode === 'all') return true;
+  if (effectiveMode === 'paid') return hasPaidPlanAccess(user);
+  if (effectiveMode === 'free') return !hasPaidPlanAccess(user);
+  return false;
 }
 
 // Définition complète + guides pédagogiques détaillés (FR & EN) des 4 outils PRO Orderflow
@@ -2075,7 +2122,32 @@ export function useOrderflowTools({ chartRef }) {
   const { user } = useAuthStore();
   const { language } = useLanguageStore();
   const isEn = language === 'en';
-  const isPaidUser = useMemo(() => hasPaidPlanAccess(user), [user]);
+  const [accessPolicy, setAccessPolicy] = useState(() => cachedProAccessPolicy);
+
+  useEffect(() => {
+    let alive = true;
+    fetchProToolsAccessPolicy().then((p) => {
+      if (alive && p) setAccessPolicy(p);
+    });
+    const onPolicyChange = (e) => {
+      if (e?.detail) {
+        cachedProAccessPolicy = { ...cachedProAccessPolicy, ...e.detail };
+        cachedProAccessAt = Date.now();
+        setAccessPolicy(cachedProAccessPolicy);
+      } else {
+        fetchProToolsAccessPolicy(true).then((p) => {
+          if (alive && p) setAccessPolicy(p);
+        });
+      }
+    };
+    window.addEventListener('lfx-pro-tools-access-changed', onPolicyChange);
+    return () => {
+      alive = false;
+      window.removeEventListener('lfx-pro-tools-access-changed', onPolicyChange);
+    };
+  }, []);
+
+  const isPaidUser = useMemo(() => hasProToolsAccess(user, accessPolicy), [user, accessPolicy]);
 
   const [activeTools, setActiveTools] = useState({
     orderbook: false,

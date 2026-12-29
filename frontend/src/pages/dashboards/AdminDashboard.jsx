@@ -40,6 +40,9 @@ const AdminDashboard = () => {
   const [savingBroker, setSavingBroker] = useState(false);
   const [whatsappUrlInput, setWhatsappUrlInput] = useState('https://wa.me/237699000000');
   const [referralPercentageInput, setReferralPercentageInput] = useState(10);
+  const [proToolsAccessMode, setProToolsAccessMode] = useState('all');
+  const [hasActivePlans, setHasActivePlans] = useState(false);
+  const [activePlansCount, setActivePlansCount] = useState(0);
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Referrals overview state
@@ -181,8 +184,48 @@ const AdminDashboard = () => {
       setIkeepayPublicKeyInput(res.data?.ikeepay_public_key || '');
       setIkeepaySecretKeyInput(res.data?.ikeepay_secret_key && !res.data.ikeepay_secret_key.includes('••') ? res.data.ikeepay_secret_key : '');
       if (res.data?.referral_percentage != null) setReferralPercentageInput(res.data.referral_percentage);
+      const plansCount = Number(res.data?.active_plans_count ?? 0);
+      setActivePlansCount(plansCount);
+      setHasActivePlans(Boolean(res.data?.has_active_plans ?? plansCount > 0));
+      setProToolsAccessMode(res.data?.pro_tools_access_mode || 'all');
     } catch (err) {
       console.error("Error fetching branding", err);
+    }
+  };
+
+  const handleUpdateProToolsAccess = async (nextMode) => {
+    if (!hasActivePlans && nextMode !== 'all') {
+      toast.info("Aucun plan n'est encore créé : les outils PRO restent actifs pour tous jusqu'à la création des plans.");
+      return;
+    }
+    setSavingSettings(true);
+    try {
+      const res = await api.patch('/branding/admin/settings', {
+        pro_tools_access_mode: nextMode,
+      });
+      const updatedMode = res.data?.pro_tools_access_mode || nextMode;
+      setProToolsAccessMode(updatedMode);
+      setActivePlansCount(Number(res.data?.active_plans_count ?? activePlansCount));
+      setHasActivePlans(Boolean(res.data?.has_active_plans ?? hasActivePlans));
+      window.dispatchEvent(new CustomEvent('lfx-pro-tools-access-changed', {
+        detail: {
+          pro_tools_access_mode: updatedMode,
+          effective_pro_tools_access_mode: res.data?.effective_pro_tools_access_mode || updatedMode,
+          has_active_plans: Boolean(res.data?.has_active_plans ?? hasActivePlans),
+          active_plans_count: Number(res.data?.active_plans_count ?? activePlansCount),
+        },
+      }));
+      const labels = {
+        all: 'Outils PRO activés et utilisables sur le graphique pour TOUS les plans !',
+        free: 'Outils PRO activés uniquement pour le Plan Gratuit !',
+        paid: 'Outils PRO activés uniquement pour le Plan Payant !',
+        none: 'Outils PRO désactivés pour les utilisateurs.',
+      };
+      toast.success(labels[updatedMode] || 'Accès aux outils PRO mis à jour !');
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Erreur lors de la mise à jour de l'accès aux outils PRO");
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -1726,6 +1769,128 @@ const AdminDashboard = () => {
                 Obtenez une clé gratuitement sur <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-medium">Google AI Studio</a>.
                 {branding.gemini_api_key && <span className="ml-2 text-green-600 font-semibold">● Clé configurée et active</span>}
               </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Contrôle d'accès aux Outils PRO du Graphique (Orderbook, Volume, Liquidity Heatmap, Liquidity Footprint) */}
+        <Card className="border-2 border-amber-500/40 shadow-md">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between flex-wrap gap-2">
+              <span className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-amber-500" />
+                Outils PRO du Graphique (Orderbook, Volume, Heatmap, Footprint)
+              </span>
+              <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                !hasActivePlans || proToolsAccessMode === 'all'
+                  ? 'bg-emerald-600 text-white'
+                  : proToolsAccessMode === 'paid'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-sky-600 text-white'
+              }`}>
+                {!hasActivePlans
+                  ? '● ACTIF POUR TOUS (Aucun plan créé)'
+                  : proToolsAccessMode === 'all'
+                    ? '● ACTIF POUR TOUS LES PLANS'
+                    : proToolsAccessMode === 'free'
+                      ? '● PLAN GRATUIT UNIQUEMENT'
+                      : '● PLAN PAYANT UNIQUEMENT'}
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Contrôlez qui peut activer et utiliser les 4 outils PRO (<strong>Orderbook</strong>, <strong>Volume &amp; Delta</strong>, <strong>Liquidity Heatmap</strong>, <strong>Liquidity Footprint</strong>) directement sur le graphique Trading Démo et Backtesting.
+            </p>
+
+            {!hasActivePlans && (
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
+                <p className="font-bold">
+                  ✓ Aucun plan d&apos;abonnement actif n&apos;est encore créé ({activePlansCount} plan).
+                </p>
+                <p>
+                  Tous les outils PRO sont actuellement <strong>activés et utilisables sur le graphique par tous les utilisateurs</strong>. Dès que vous créerez des plans dans la section Abonnements, vous pourrez désactiver l&apos;accès global et choisir de les activer uniquement pour le <strong>Plan Gratuit</strong> ou pour le <strong>Plan Payant</strong>.
+                </p>
+              </div>
+            )}
+
+            {/* Bouton principal : Activer / Désactiver pour tous les plans */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border bg-muted/30 p-4">
+              <div className="space-y-0.5">
+                <div className="font-bold text-sm">
+                  Activer tous les outils PRO pour tous les plans
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {proToolsAccessMode === 'all' || !hasActivePlans
+                    ? 'Actuellement utilisables sur le graphique par tous les utilisateurs (gratuit et payant).'
+                    : 'Accès global désactivé — restreint au plan sélectionné ci-dessous.'}
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={savingSettings || (!hasActivePlans && proToolsAccessMode === 'all')}
+                onClick={() => handleUpdateProToolsAccess(proToolsAccessMode === 'all' ? 'paid' : 'all')}
+                className={`font-bold shrink-0 ${
+                  proToolsAccessMode === 'all' || !hasActivePlans
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-primary hover:bg-primary/90 text-primary-foreground'
+                }`}
+              >
+                {proToolsAccessMode === 'all' || !hasActivePlans
+                  ? (hasActivePlans ? '✓ Activé pour tous (Cliquer pour restreindre)' : '✓ Activé pour tous')
+                  : 'Activer pour tous les plans'}
+              </Button>
+            </div>
+
+            {/* Choix par plan (Tous / Plan Gratuit / Plan Payant) */}
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                {
+                  id: 'all',
+                  title: 'Tous les plans',
+                  desc: 'Utilisable sur le graphique par les plans gratuits et payants.',
+                },
+                {
+                  id: 'free',
+                  title: 'Plan Gratuit uniquement',
+                  desc: 'Utilisable sur le graphique par les comptes en plan gratuit.',
+                },
+                {
+                  id: 'paid',
+                  title: 'Plan Payant uniquement',
+                  desc: 'Utilisable sur le graphique uniquement par les abonnés payants.',
+                },
+              ].map((opt) => {
+                const effectiveMode = !hasActivePlans ? 'all' : proToolsAccessMode;
+                const isSelected = effectiveMode === opt.id;
+                const lockedBecauseNoPlans = !hasActivePlans && opt.id !== 'all';
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={savingSettings}
+                    onClick={() => handleUpdateProToolsAccess(opt.id)}
+                    className={`text-left rounded-xl border-2 p-3.5 transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-amber-500 bg-amber-500/10 shadow-sm'
+                        : lockedBecauseNoPlans
+                          ? 'border-border/60 bg-muted/20 opacity-65 hover:opacity-85'
+                          : 'border-border bg-card hover:border-amber-500/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-bold text-xs">{opt.title}</span>
+                      {isSelected && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold">
+                          ACTIF
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-snug">{opt.desc}</p>
+                  </button>
+                );
+              })}
             </div>
           </CardContent>
         </Card>

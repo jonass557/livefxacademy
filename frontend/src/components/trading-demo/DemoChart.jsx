@@ -66,6 +66,17 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [digits, setDigits] = useState(5);
+  const [liveCandle, setLiveCandle] = useState(null);
+  const lastUiSyncRef = useRef(0);
+  const outlierTickRef = useRef({ price: null, count: 0 });
+  const syncLiveCandleUi = useCallback((candle, force = false) => {
+    if (!candle) return;
+    const now = Date.now();
+    if (force || now - lastUiSyncRef.current >= 150) {
+      lastUiSyncRef.current = now;
+      setLiveCandle({ ...candle });
+    }
+  }, []);
   const [activeIndicators, setActiveIndicators] = useState({});
   const [fullscreen, setFullscreen] = useFullscreen();
   const [tvSettings, setTvSettings] = useState(() => getStoredTvSettings());
@@ -347,6 +358,8 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     if (!sameSymbol) {
       // Réinitialisation stricte lors d'un changement de paire pour éviter toute fuite de prix de la paire précédente
       lastRef.current = null;
+      setLiveCandle(null);
+      outlierTickRef.current = { price: null, count: 0 };
       digitsSetRef.current = false;
       hasLoadedOnceRef.current = false;
     }
@@ -371,6 +384,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
       digitsSetRef.current = true;
       hasLoadedOnceRef.current = true;
       lastRef.current = preloaded[preloaded.length - 1] || null;
+      syncLiveCandleUi(lastRef.current, true);
       setChartCandlesData(symbol, preloaded);
       chartRef.current._lfxDataSymbol = symbol;
       chartRef.current.applyNewData(preloaded, true);
@@ -442,6 +456,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
               chartRef.current.scrollToRealTime?.();
             }
             lastRef.current = kline[kline.length - 1] || null;
+            syncLiveCandleUi(lastRef.current, true);
             try { sessionStorage.setItem(cacheKey, JSON.stringify(kline)); } catch (_) {}
             restoreDrawingsRef.current?.({ forceRebuild: true });
             requestAnimationFrame(() => {
@@ -449,30 +464,35 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
               restoreDrawingsRef.current?.();
             });
           } else {
-            // Background sync silencieux : ne pas écraser la bougie active si le tick live est en avance
+            // Background sync silencieux : réconcilier proprement avec la bougie serveur sans garder de spike aberrant
             const latest = kline[kline.length - 1];
             if (latest && chartRef.current) {
               const currentLast = lastRef.current;
               if (!currentLast) {
                 lastRef.current = latest;
                 chartRef.current.updateData(latest);
-              } else if (latest.close > 0 && currentLast.close > 0 && Math.abs(latest.close - currentLast.close) / latest.close > 0.05) {
+                syncLiveCandleUi(latest, true);
+              } else if (latest.close > 0 && currentLast.close > 0 && Math.abs(latest.close - currentLast.close) / latest.close > 0.008) {
+                // Si le close local a dévié par rapport au serveur (ex: tick isolé), réaligner sur le serveur
                 lastRef.current = latest;
                 chartRef.current.updateData(latest);
+                syncLiveCandleUi(latest, true);
               } else if (latest.timestamp === currentLast.timestamp) {
-                // Même bougie en cours : synchroniser high/low/volume du backend sans écraser le close live
+                // Même bougie en cours : conserver open/high/low du serveur + close live le plus frais
                 const merged = {
                   ...latest,
                   close: currentLast.close,
-                  high: Math.max(latest.high, currentLast.high),
-                  low: Math.min(latest.low, currentLast.low),
+                  high: Math.max(latest.high, currentLast.close),
+                  low: Math.min(latest.low, currentLast.close),
                 };
                 lastRef.current = merged;
                 chartRef.current.updateData(merged);
+                syncLiveCandleUi(merged);
               } else if (latest.timestamp > currentLast.timestamp) {
                 // Nouvelle bougie confirmée par le serveur
                 lastRef.current = latest;
                 chartRef.current.updateData(latest);
+                syncLiveCandleUi(latest, true);
               }
             }
           }
@@ -520,8 +540,25 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     const tickTime = Number(q.ts) || Date.now();
     const currentBucket = getCandleBucketMs(tickTime, timeframeRef.current);
 
-    // Protection anti-saut anormal (> 8% de variation instantanée) pour bloquer tout mouvement aberrant à l'ouverture
-    if (last.close > 0 && Math.abs(mid - last.close) / last.close > 0.08) return;
+    // Protection intelligente anti-saut/fausse bougie (bloque tout tick aberrant ou écart de fournisseur isolé)
+    const cleanSymUpper = normSym(symbolRef.current);
+    const isCryptoSym = /^(BTC|ETH|SOL|BNB|XRP|LTC)/.test(cleanSymUpper);
+    const maxSingleJump = isCryptoSym ? 0.025 : 0.006;
+    const hardMaxJump = 0.05;
+    const relDiff = last.close > 0 ? Math.abs(mid - last.close) / last.close : 0;
+    if (relDiff > hardMaxJump) return;
+    if (relDiff > maxSingleJump) {
+      // Exiger 2 ticks consécutifs cohérents pour accepter un vrai gap de marché/news
+      const prevOut = outlierTickRef.current;
+      if (prevOut.price != null && Math.abs(mid - prevOut.price) / prevOut.price < 0.003) {
+        outlierTickRef.current = { price: mid, count: prevOut.count + 1 };
+      } else {
+        outlierTickRef.current = { price: mid, count: 1 };
+      }
+      if (outlierTickRef.current.count < 2) return;
+    } else {
+      outlierTickRef.current = { price: null, count: 0 };
+    }
 
     if (currentBucket > last.timestamp) {
       // Clôture naturelle et ouverture d'une nouvelle bougie en temps réel
@@ -535,8 +572,9 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
       };
       lastRef.current = newCandle;
       chart.updateData(newCandle);
+      syncLiveCandleUi(newCandle, true);
     } else {
-      // Mise à jour continue et fluide de la bougie en cours (TradingView style)
+      // Mise à jour continue et fluide de la bougie en cours & de la barre de prix horizontale (style broker)
       const updated = {
         ...last,
         close: mid,
@@ -545,6 +583,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
       };
       lastRef.current = updated;
       chart.updateData(updated);
+      syncLiveCandleUi(updated);
     }
 
     // Mise à jour en temps réel du store de prix et de l'évolution sur les positions Long / Short
@@ -846,6 +885,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
   const orderbookPrice =
     allQuotes?.[activeNavbarSymbol]?.mid ??
     allQuotes?.[activeNavbarSymbol]?.bid ??
+    liveCandle?.close ??
     liveQuote?.mid ??
     liveQuote?.bid ??
     lastRef.current?.close ??
@@ -946,7 +986,7 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
             <TradingViewStatusLine
               symbolName={symbolName || symbol}
               timeframe={timeframe}
-              currentCandle={lastRef.current}
+              currentCandle={liveCandle || lastRef.current}
               digits={digits}
               onBuy={() => onOpenTrade?.()}
               onSell={() => onOpenTrade?.()}

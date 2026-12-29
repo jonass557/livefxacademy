@@ -14,9 +14,10 @@ const PRIMARY_WS_URL = process.env.DERIV_WS_URL || 'wss://api.derivws.com/tradin
 const PER_REQUEST = 5000 // maximum de bougies par requête Deriv
 const SOCKET_TIMEOUT = 7000 // 7s timeout max pour supporter la pagination multi-requêtes
 
-// Cache mémoire des bougies pour un chargement instantané (0 ms)
+// Cache mémoire des bougies (historique: 3 min, données temps réel récentes: 5 s pour éviter tout décalage sur la dernière bougie)
 const candleCache = new Map() // key -> { candles, expiresAt }
-const CACHE_TTL_MS = 3 * 60 * 1000 // 3 minutes
+const CACHE_TTL_MS = 3 * 60 * 1000 // 3 minutes (historique backtesting)
+const LIVE_CACHE_TTL_MS = 5 * 1000 // 5 secondes (bougies temps réel)
 
 // Correspondance des symboles Deriv vers Yahoo Finance pour fallback de secours
 const DERIV_TO_YAHOO_SYMBOL = {
@@ -425,8 +426,11 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
     startEpoch = endEpoch - Math.max((granularity || 3600) * 10, 86400);
   }
 
-  // 1. Vérification du cache mémoire (retour en 0 ms si valide)
-  const cacheKey = `${resolvedSymbol}:${granularity}:${startEpoch || 'latest'}:${endEpoch}:${targetCount}`;
+  // 1. Vérification du cache mémoire (TTL court 5 s pour les requêtes temps réel afin d'éviter une dernière bougie périmée)
+  const nowSec = Math.floor(Date.now() / 1000);
+  const isLiveRequest = !end || Math.abs(nowSec - endEpoch) < 180;
+  const cacheBucketEnd = isLiveRequest ? Math.floor(endEpoch / 5) * 5 : endEpoch;
+  const cacheKey = `${resolvedSymbol}:${granularity}:${startEpoch || 'latest'}:${cacheBucketEnd}:${targetCount}`;
   const cached = candleCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt && cached.candles?.length > 0) {
     return cached.candles;
@@ -470,6 +474,27 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
         if (candles?.length > 0) {
           console.log(`[derivProvider] Récupéré avec succès ${candles.length} bougies via Yahoo Finance (${yahooSymbol})`);
           if (candles.length > targetCount) candles = candles.slice(candles.length - targetCount);
+          // Aligner les contrats Futures Yahoo (ex: GC=F, SI=F) sur le prix Spot temps réel si disponible
+          try {
+            const liveFeed = require('./liveFeed');
+            const cleanSym = resolvedSymbol.replace(/^(frx|cry)/i, '').toUpperCase();
+            const liveQ = liveFeed.getQuote(cleanSym) || liveFeed.getQuote(resolvedSymbol);
+            const lastYClose = candles[candles.length - 1]?.close;
+            if (liveQ && liveQ.mid > 0 && lastYClose > 0 && Date.now() - (liveQ.ts || 0) < 120000) {
+              const diffPct = Math.abs(liveQ.mid - lastYClose) / lastYClose;
+              if (diffPct > 0.0015 && diffPct < 0.08) {
+                const ratio = liveQ.mid / lastYClose;
+                const dec = resolvedSymbol.includes('JPY') ? 3 : resolvedSymbol.includes('XAU') ? 2 : 5;
+                candles = candles.map((c) => ({
+                  ...c,
+                  open: Number((c.open * ratio).toFixed(dec)),
+                  high: Number((c.high * ratio).toFixed(dec)),
+                  low: Number((c.low * ratio).toFixed(dec)),
+                  close: Number((c.close * ratio).toFixed(dec)),
+                }));
+              }
+            }
+          } catch (_) {}
         }
       } catch (yahooErr) {
         console.warn(`[derivProvider] Fallback Yahoo a échoué pour ${resolvedSymbol} : ${yahooErr.message}`);
@@ -495,7 +520,10 @@ async function fetchCandles({ symbol, granularity, start, end, count }) {
       const oldestKey = candleCache.keys().next().value;
       candleCache.delete(oldestKey);
     }
-    candleCache.set(cacheKey, { candles, expiresAt: Date.now() + CACHE_TTL_MS });
+    candleCache.set(cacheKey, {
+      candles,
+      expiresAt: Date.now() + (isLiveRequest ? LIVE_CACHE_TTL_MS : CACHE_TTL_MS),
+    });
   }
 
   return candles || [];

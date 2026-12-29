@@ -1,4 +1,4 @@
-const { BrandingSettings } = require('../models');
+const { BrandingSettings, SubscriptionPlan } = require('../models');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -52,6 +52,17 @@ exports.getBranding = async (req, res) => {
     const sebpayEnabled = activeGateway === 'sebpay';
     const brokersList = Array.isArray(data.brokers) ? data.brokers : [];
 
+    // Compter les plans d'abonnement actifs existants :
+    // Si aucun plan n'est créé, les outils PRO restent automatiquement activés et utilisables par tous les utilisateurs.
+    const activePlansCount = await SubscriptionPlan.countDocuments({
+      is_active: true,
+      is_deleted: { $ne: true },
+    }).catch(() => 0);
+    const configuredProMode = ['all', 'free', 'paid', 'none'].includes(data.pro_tools_access_mode)
+      ? data.pro_tools_access_mode
+      : 'all';
+    const effectiveProMode = activePlansCount === 0 ? 'all' : configuredProMode;
+
     res.json({
       ...data,
       whatsapp_url: data.whatsapp_url !== undefined ? data.whatsapp_url : 'https://wa.me/237699000000',
@@ -68,7 +79,11 @@ exports.getBranding = async (req, res) => {
       ikeepay_secret_key: isAdmin ? (data.ikeepay_secret_key || '') : (data.ikeepay_secret_key ? '••••••••' : ''),
       brokers: brokersList,
       partner_brokers: brokersList,
-      referral_percentage: Number(data.referral_percentage || 10)
+      referral_percentage: Number(data.referral_percentage || 10),
+      pro_tools_access_mode: configuredProMode,
+      effective_pro_tools_access_mode: effectiveProMode,
+      has_active_plans: activePlansCount > 0,
+      active_plans_count: activePlansCount,
     });
   } catch (err) {
     console.error(err);
@@ -90,7 +105,8 @@ exports.updateSettings = async (req, res) => {
       ikeepay_public_key,
       ikeepay_secret_key,
       clear_ikeepay_keys,
-      referral_percentage
+      referral_percentage,
+      pro_tools_access_mode
     } = req.body || {};
 
     const updateData = { updated_by: req.user.id };
@@ -158,17 +174,35 @@ exports.updateSettings = async (req, res) => {
       }
     }
 
+    if (pro_tools_access_mode !== undefined) {
+      const allowedModes = ['all', 'free', 'paid', 'none'];
+      if (allowedModes.includes(String(pro_tools_access_mode))) {
+        updateData.pro_tools_access_mode = String(pro_tools_access_mode);
+      }
+    }
+
     const branding = await BrandingSettings.findOneAndUpdate(
       {},
       { $set: updateData },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
 
+    const activePlansCount = await SubscriptionPlan.countDocuments({
+      is_active: true,
+      is_deleted: { $ne: true },
+    }).catch(() => 0);
+    const configuredProMode = branding.pro_tools_access_mode || 'all';
+    const effectiveProMode = activePlansCount === 0 ? 'all' : configuredProMode;
+
     res.json({
       ...branding.toObject(),
       has_gemini_key: !!(branding.gemini_api_key || process.env.GEMINI_API_KEY),
       has_sebpay_keys: !!(branding.sebpay_public_key && branding.sebpay_secret_key),
       has_ikeepay_keys: !!(branding.ikeepay_public_key || process.env.IKEEPAY_PUBLIC_KEY),
+      pro_tools_access_mode: configuredProMode,
+      effective_pro_tools_access_mode: effectiveProMode,
+      has_active_plans: activePlansCount > 0,
+      active_plans_count: activePlansCount,
     });
   } catch (err) {
     console.error('updateSettings error:', err);

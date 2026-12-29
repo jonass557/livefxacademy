@@ -130,7 +130,28 @@ async function getCandles(instrument, timeframeKey, count = 1000, end = null) {
         }
       }
     }
-    if (candles && candles.length > 0) return candles.slice(-n);
+    if (candles && candles.length > 0) {
+      const sliced = candles.slice(-n);
+      // Pour le flux en direct (sans pagination historique), synchroniser proprement la dernière bougie
+      // avec la cotation liveFeed temps réel si fraîche (< 30 s) et cohérente (évite tout écart visuel).
+      if (!end) {
+        try {
+          const liveFeed = require('./liveFeed');
+          const liveQ = liveFeed.getQuote(cleanSym) || liveFeed.getQuote(instrument.symbol);
+          const lastBar = sliced[sliced.length - 1];
+          if (liveQ && liveQ.mid > 0 && lastBar && lastBar.close > 0 && Date.now() - (liveQ.ts || 0) < 30000) {
+            const maxJump = providerName === 'binance' ? 0.025 : 0.006;
+            if (Math.abs(liveQ.mid - lastBar.close) / lastBar.close <= maxJump) {
+              const mid = Number(liveQ.mid);
+              lastBar.close = mid;
+              if (mid > lastBar.high) lastBar.high = mid;
+              if (mid < lastBar.low) lastBar.low = mid;
+            }
+          }
+        } catch (_) {}
+      }
+      return sliced;
+    }
   } catch (err) {
     console.warn(`[candleService] Erreur ${instrument.symbol} (${err.message}). Utilisation fallback.`);
   }

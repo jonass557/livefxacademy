@@ -9,20 +9,23 @@ import api, { API_URL } from '../lib/api';
 
 const WS_URL = API_URL.replace(/^http/, 'ws') + '/ws/market';
 
-// Registre global des écouteurs directs par symbole (0 ms de latence pour les graphiques)
-const quoteListeners = new Map(); // symbol -> Set of callbacks
+// Registre global des écouteurs directs par symbole normalisé (0 ms de latence pour les graphiques)
+const quoteListeners = new Map(); // canonicalSymbol -> Set of callbacks
+const normalizeQuoteKey = (sym) =>
+  String(sym || '').trim().replace(/^(frx|cry)/i, '').replace(/[\/\s_-]/g, '').toUpperCase();
 
 export function registerRealtimeQuoteListener(symbol, callback) {
-  if (!symbol || typeof callback !== 'function') return () => {};
-  if (!quoteListeners.has(symbol)) {
-    quoteListeners.set(symbol, new Set());
+  const key = normalizeQuoteKey(symbol);
+  if (!key || typeof callback !== 'function') return () => {};
+  if (!quoteListeners.has(key)) {
+    quoteListeners.set(key, new Set());
   }
-  quoteListeners.get(symbol).add(callback);
+  quoteListeners.get(key).add(callback);
   return () => {
-    const set = quoteListeners.get(symbol);
+    const set = quoteListeners.get(key);
     if (set) {
       set.delete(callback);
-      if (set.size === 0) quoteListeners.delete(symbol);
+      if (set.size === 0) quoteListeners.delete(key);
     }
   };
 }
@@ -68,8 +71,9 @@ export function useMarketSocket(symbols) {
   // Dispatch helper
   const dispatchQuote = (q) => {
     if (!q || !q.symbol) return;
-    // 1. Dispatch direct aux graphiques (0 ms)
-    const listeners = quoteListeners.get(q.symbol);
+    // 1. Dispatch direct aux graphiques (0 ms — clé normalisée pour matcher EURUSD / frxEURUSD / XAUUSD)
+    const key = normalizeQuoteKey(q.symbol);
+    const listeners = quoteListeners.get(key);
     if (listeners && listeners.size > 0) {
       listeners.forEach((fn) => {
         try { fn(q); } catch (_) {}
@@ -124,11 +128,11 @@ export function useMarketSocket(symbols) {
       }
 
       if (!closedRef.current && !wsConnectedRef.current) {
-        pollTimerRef.current = setTimeout(poll, 1600);
+        pollTimerRef.current = setTimeout(poll, 750);
       }
     };
 
-    pollTimerRef.current = setTimeout(poll, 1000);
+    pollTimerRef.current = setTimeout(poll, 450);
   };
 
   const stopHttpFallback = () => {
