@@ -371,7 +371,11 @@ export default function TradingViewNavbar({
       }
     };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    document.addEventListener('touchstart', onDocClick, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('touchstart', onDocClick);
+    };
   }, []);
 
   useEffect(() => {
@@ -1250,24 +1254,35 @@ export default function TradingViewNavbar({
           style={{ top: '46px' }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex items-center justify-between px-1 pb-2 mb-2 border-b border-border/60">
-            <div className="flex items-center gap-1.5">
-              <Flame className="h-4 w-4 text-amber-500" />
-              <span className="text-xs font-bold">
+          <div className="flex items-center justify-between gap-2 px-1 pb-2 mb-2 border-b border-border/60">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Flame className="h-4 w-4 text-amber-500 shrink-0" />
+              <span className="text-xs font-bold truncate">
                 {isEn ? 'Orderflow & Liquidity' : 'Orderflow & Liquidité'}
               </span>
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-bold">
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-bold shrink-0">
                 <Crown className="h-2.5 w-2.5" /> PRO
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => { orderflowManager.openGuide('orderbook'); setOrderflowMenuOpen(false); }}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-              {isEn ? 'Guide' : 'Comment utiliser ?'}
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => { orderflowManager.openGuide('orderbook'); setOrderflowMenuOpen(false); }}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                {isEn ? 'Guide' : 'Guide'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrderflowMenuOpen(false)}
+                aria-label={isEn ? 'Close' : 'Fermer'}
+                title={isEn ? 'Close' : 'Fermer'}
+                className="p-1 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {!orderflowManager.isPaidUser && (
