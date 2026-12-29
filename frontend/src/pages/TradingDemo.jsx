@@ -66,7 +66,7 @@ function buildFallbackInstrument(targetSym) {
   };
 }
 
-const REFRESH_MS = 3500;
+const REFRESH_MS = 15000;
 const TABS = [
   { key: 'chart', label: 'Graphique', Icon: LineChart },
   { key: 'trade', label: 'Trader', Icon: ShoppingCart },
@@ -118,10 +118,10 @@ export default function TradingDemo() {
 
   const refsBaseline = useRef({}); // symbol -> premier mid vu (pour la variation %)
 
-  // Symboles à suivre en temps réel : catégorie courante + favoris + sélection.
+  // Symboles à suivre en temps réel : symbole actif en priorité #1 + favoris + catégorie courante.
   const visibleSymbols = useMemo(() => {
     const catSyms = instruments.filter((i) => i.category === cat).map((i) => i.symbol);
-    return Array.from(new Set([...catSyms, ...favorites, selected].filter(Boolean)));
+    return Array.from(new Set([selected, ...favorites, ...catSyms].filter(Boolean)));
   }, [instruments, cat, favorites, selected]);
 
   const { quotes, connected } = useMarketSocket(visibleSymbols);
@@ -172,7 +172,13 @@ export default function TradingDemo() {
   };
 
   useEffect(() => { loadStatic(); refresh(); }, []);
-  useEffect(() => { const t = setInterval(refresh, REFRESH_MS); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      refresh();
+    }, REFRESH_MS);
+    return () => clearInterval(t);
+  }, []);
   useEffect(() => { if (activeTab === 'history') loadHistory(); }, [activeTab]);
 
   // Actions.

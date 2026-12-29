@@ -5,11 +5,11 @@
   RewriteEngine On
   RewriteBase /
 
-  # Forcer HTTPS. Sans cette redirection, ouvrir le site en http:// (ex. quand on
-  # tape "livefx-trading.com" sans préfixe) reste en HTTP et le navigateur affiche
-  # « Not secure ». On redirige tout le trafic HTTP vers HTTPS en 301.
-  RewriteCond %{HTTPS} off
-  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+  # Forcer HTTPS et normaliser www.livefx-trading.com -> https://livefx-trading.com
+  # Évite les dédoublements de certificats/sessions entre www et domaine racine.
+  RewriteCond %{HTTPS} off [OR]
+  RewriteCond %{HTTP_HOST} ^www\.livefx-trading\.com$ [NC]
+  RewriteRule ^ https://livefx-trading.com%{REQUEST_URI} [R=301,L]
 
   # Relais same-origin optionnel vers api.livefx-trading.com pour les réseaux/opérateurs
   # qui filtrent les sous-domaines ou requêtes cross-origin
@@ -28,6 +28,10 @@
 # pointant vers d'anciens fichiers JS (page blanche / comportements incohérents
 # après une mise à jour). Les fichiers /assets/ sont hachés, donc cache long OK.
 <IfModule mod_headers.c>
+  # Désactiver HTTP/3 QUIC (UDP:443) qui provoque ERR_CONNECTION_ABORTED sur certains opérateurs 4G mobiles
+  Header unset Alt-Svc
+  Header always set Alt-Svc "clear"
+
   <FilesMatch "\.(html)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
     Header set Pragma "no-cache"

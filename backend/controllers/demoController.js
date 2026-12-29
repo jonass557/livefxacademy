@@ -707,7 +707,7 @@ function touchHttpQuoteSubscription(sym) {
   httpQuoteHolders.set(sym, timer);
 }
 
-// GET /api/demo/quotes?symbols=EURUSD,GBPUSD,XAUUSD — polling rapide de secours temps réel (auto-abonne liveFeed)
+// GET /api/demo/quotes?symbols=EURUSD,GBPUSD,XAUUSD — réponse instantanée 0 ms depuis la RAM (jamais bloquant)
 exports.getQuotes = async (req, res) => {
   try {
     const rawSymbols = req.query.symbols ? String(req.query.symbols).split(',') : [];
@@ -717,32 +717,19 @@ exports.getQuotes = async (req, res) => {
           .map((raw) => String(raw || '').trim().replace(/^(frx|cry)/i, '').replace(/[\/\s_-]/g, '').toUpperCase())
           .filter(Boolean)
       )
-    ).slice(0, 40);
+    ).slice(0, 15);
 
     const out = {};
-    const coldSyms = [];
     for (const sym of uniqueSyms) {
+      // Abonne en arrière-plan sans jamais bloquer le thread / Entry Process cPanel
       touchHttpQuoteSubscription(sym);
       const q = liveFeed.getQuote(sym);
       if (q && q.mid > 0) {
         out[sym] = q;
-      } else if (coldSyms.length < 6) {
-        coldSyms.push(sym);
       }
     }
 
-    // Sur démarrage à froid (1er poll HTTP), attendre brièvement les premiers ticks Deriv/Binance
-    if (coldSyms.length > 0) {
-      const settled = await Promise.all(
-        coldSyms.map((sym) => liveFeed.waitForQuote(sym, 1200).catch(() => null))
-      );
-      settled.forEach((q, idx) => {
-        if (q && q.mid > 0) {
-          out[coldSyms[idx]] = q;
-        }
-      });
-    }
-
+    res.set('Cache-Control', 'no-store');
     res.json({ quotes: out });
   } catch (err) {
     res.json({ quotes: {} });

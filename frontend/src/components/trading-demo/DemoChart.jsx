@@ -38,7 +38,7 @@ import { demoApi, DEMO_TIMEFRAMES } from '../../lib/demoApi';
 import { useLanguageStore } from '../../store/languageStore';
 import { useRealtimeQuote } from '../../hooks/useMarketSocket';
 
-const RELOAD_MS = 20000;
+const RELOAD_MS = 45000;
 
 export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSymbol, timeframe, onSelectTimeframe, liveQuote, allQuotes = {}, positions = [], orders = [], onOpenTrade, onPlaceMarket, onPlacePending }) {
   useChartOnlyZoom();
@@ -521,7 +521,10 @@ export default function DemoChart({ symbol, symbolName, symbols = [], onSelectSy
     loadRef.current = load;
     load(false);
     clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => load(true), RELOAD_MS);
+    timerRef.current = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      load(true);
+    }, RELOAD_MS);
     return () => { cancelled = true; clearInterval(timerRef.current); };
   }, [symbol, timeframe, syncPositionOverlays]);
 

@@ -93,23 +93,29 @@ export function useMarketSocket(symbols) {
     }
   };
 
-  // Polling HTTP de secours (haute vitesse : 1.5s) quand le WebSocket n'est pas actif
+  // Polling HTTP de secours cPanel-safe (3 s quand l'onglet est visible, pause si caché, backoff sur erreur)
+  const wsFailCountRef = useRef(0);
+  const httpBackoffRef = useRef(3000);
+
   const startHttpFallback = () => {
     if (pollTimerRef.current) return;
 
     const poll = async () => {
-      if (closedRef.current) return;
-      if (wsConnectedRef.current) {
-        // Le WebSocket est actif, pas besoin du polling
+      pollTimerRef.current = null;
+      if (closedRef.current || wsConnectedRef.current) return;
+
+      // Ne jamais surcharger le serveur lorsque l'onglet est en arrière-plan
+      if (typeof document !== 'undefined' && document.hidden) {
+        pollTimerRef.current = setTimeout(poll, 5000);
         return;
       }
 
-      const activeSymbols = Array.from(subsRef.current);
+      const activeSymbols = Array.from(subsRef.current).slice(0, 12);
       if (activeSymbols.length > 0) {
         try {
           const res = await api.get('/demo/quotes', {
             params: { symbols: activeSymbols.join(',') },
-            timeout: 4000,
+            timeout: 5000,
           });
           const received = res.data?.quotes || {};
           let hasAny = false;
@@ -122,17 +128,19 @@ export function useMarketSocket(symbols) {
           if (hasAny) {
             setConnected(true);
           }
+          httpBackoffRef.current = 3000;
         } catch (_) {
-          // Erreur réseau temporaire, on réessaie au prochain cycle
+          // Backoff exponentiel pour ne jamais saturer le serveur ou déclencher le pare-feu cPanel
+          httpBackoffRef.current = Math.min(httpBackoffRef.current * 2, 20000);
         }
       }
 
       if (!closedRef.current && !wsConnectedRef.current) {
-        pollTimerRef.current = setTimeout(poll, 750);
+        pollTimerRef.current = setTimeout(poll, httpBackoffRef.current);
       }
     };
 
-    pollTimerRef.current = setTimeout(poll, 450);
+    pollTimerRef.current = setTimeout(poll, 600);
   };
 
   const stopHttpFallback = () => {
@@ -169,9 +177,11 @@ export function useMarketSocket(symbols) {
 
       ws.onopen = () => {
         wsConnectedRef.current = true;
+        wsFailCountRef.current = 0;
+        httpBackoffRef.current = 3000;
         setConnected(true);
         stopHttpFallback();
-        backoffRef.current = 1000;
+        backoffRef.current = 2000;
         const arr = Array.from(subsRef.current);
         if (arr.length) ws.send(JSON.stringify({ action: 'subscribe', symbols: arr }));
       };
@@ -186,7 +196,8 @@ export function useMarketSocket(symbols) {
 
       ws.onclose = () => {
         wsConnectedRef.current = false;
-        // Basculer immédiatement sur HTTP de secours pour ne pas bloquer l'interface
+        wsFailCountRef.current += 1;
+        // Basculer immédiatement sur HTTP de secours sans tempête de reconnexions WS
         startHttpFallback();
         if (!closedRef.current) scheduleReconnect();
       };
@@ -200,10 +211,12 @@ export function useMarketSocket(symbols) {
 
     const scheduleReconnect = () => {
       clearTimeout(reconnectRef.current);
+      // Sur hébergement mutualisé cPanel où WS est filtré : après 2 échecs, attendre 5 minutes avant de retenter WS
+      const delay = wsFailCountRef.current >= 2 ? 5 * 60 * 1000 : backoffRef.current;
       reconnectRef.current = setTimeout(() => {
-        backoffRef.current = Math.min(backoffRef.current * 1.5, 12000);
+        backoffRef.current = Math.min(backoffRef.current * 2, 30000);
         connect();
-      }, backoffRef.current);
+      }, delay);
     };
 
     connect();

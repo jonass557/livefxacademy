@@ -22,8 +22,21 @@ const fileFilter = (req, file, cb) => {
 
 exports.uploadMiddleware = multer({ storage, fileFilter, limits: { fileSize: 5 * 1024 * 1024 } });
 
+// Cache RAM court (15 s) pour les lectures publiques /api/branding afin d'alléger MongoDB et cPanel
+let publicBrandingCache = null;
+let publicBrandingCacheExpiresAt = 0;
+function invalidateBrandingCache() {
+  publicBrandingCache = null;
+  publicBrandingCacheExpiresAt = 0;
+}
+
 exports.getBranding = async (req, res) => {
   try {
+    const isAdmin = req.user && req.user.role === 'admin';
+    if (!isAdmin && publicBrandingCache && Date.now() < publicBrandingCacheExpiresAt) {
+      return res.json(publicBrandingCache);
+    }
+
     let branding = await BrandingSettings.findOne().sort({ updated_at: -1 }).lean();
     if (branding && !branding.sebpay_keys_cleared_v1) {
       await BrandingSettings.updateMany(
@@ -45,7 +58,6 @@ exports.getBranding = async (req, res) => {
     const hasKey = !!(data.gemini_api_key || process.env.GEMINI_API_KEY);
     const hasSebpay = !!(data.sebpay_public_key && data.sebpay_secret_key);
     const hasIkeepay = !!(data.ikeepay_public_key || process.env.IKEEPAY_PUBLIC_KEY);
-    const isAdmin = req.user && req.user.role === 'admin';
 
     const activeGateway = data.active_payment_gateway || (data.sebpay_enabled ? 'sebpay' : 'ikeepay');
     const ikeepayEnabled = activeGateway === 'ikeepay';
@@ -63,7 +75,7 @@ exports.getBranding = async (req, res) => {
       : 'all';
     const effectiveProMode = activePlansCount === 0 ? 'all' : configuredProMode;
 
-    res.json({
+    const payload = {
       ...data,
       whatsapp_url: data.whatsapp_url !== undefined ? data.whatsapp_url : 'https://wa.me/237699000000',
       active_payment_gateway: activeGateway,
@@ -84,7 +96,14 @@ exports.getBranding = async (req, res) => {
       effective_pro_tools_access_mode: effectiveProMode,
       has_active_plans: activePlansCount > 0,
       active_plans_count: activePlansCount,
-    });
+    };
+
+    if (!isAdmin) {
+      publicBrandingCache = payload;
+      publicBrandingCacheExpiresAt = Date.now() + 15000;
+    }
+
+    res.json(payload);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Erreur serveur' });
@@ -186,6 +205,7 @@ exports.updateSettings = async (req, res) => {
       { $set: updateData },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
+    invalidateBrandingCache();
 
     const activePlansCount = await SubscriptionPlan.countDocuments({
       is_active: true,
