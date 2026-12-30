@@ -239,13 +239,14 @@ api.interceptors.response.use(
   }
 );
 
-// Maintien de la connexion chaude (keep-alive) en arrière-plan pour éviter tout délai de réveil serveur
+// Maintien léger de la connexion chaude uniquement lorsque l'onglet est actif
 if (typeof window !== 'undefined') {
   const pingServer = () => {
+    if (typeof document !== 'undefined' && document.hidden) return;
     fetch(`${API_URL}/api/health`, { method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store' }).catch(() => {});
   };
-  setTimeout(pingServer, 500);
-  setInterval(pingServer, 45000);
+  setTimeout(pingServer, 3000);
+  setInterval(pingServer, 120000);
 }
 
 export default api;

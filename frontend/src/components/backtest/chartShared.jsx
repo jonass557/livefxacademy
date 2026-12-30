@@ -8239,9 +8239,14 @@ export function usePriceAlerts(symbol = 'DEFAULT', chartRef, options = {}) {
       console.warn('Sync alerte backend get:', err?.message || err);
     });
 
-    // Surveillance périodique pour détecter si le serveur (alertWatcher) a déclenché une alerte
+    // Surveillance périodique allégée pour détecter si le serveur (alertWatcher) a déclenché une alerte
+    let alertPollTick = 0;
     const pollInterval = setInterval(() => {
       if (!mounted) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      alertPollTick += 1;
+      // Si aucune alerte locale n'existe, ne synchroniser que toutes les 60 s (au lieu de 20 s)
+      if (alertsRef.current.length === 0 && alertPollTick % 3 !== 0) return;
       demoApi.alerts(symbol, { include_recent_triggered: '1' }).then((remoteList) => {
         if (!mounted || !Array.isArray(remoteList)) return;
         const serverTriggered = [];
@@ -8287,7 +8292,7 @@ export function usePriceAlerts(symbol = 'DEFAULT', chartRef, options = {}) {
           }
         }
       }).catch(() => {});
-    }, 6000);
+    }, 20000);
 
     return () => {
       mounted = false;
